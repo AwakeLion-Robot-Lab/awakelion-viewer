@@ -12,6 +12,7 @@ build/
 
 # Node modules
 viewer/node_modules/
+viewer/dist/
 
 # Prerequisites
 *.d

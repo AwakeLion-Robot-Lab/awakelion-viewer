@@ -1,28 +1,37 @@
-FROM ubuntu:24.04
+FROM ubuntu:24.04 AS build
 
 ENV DEBIAN_FRONTEND=noninteractive
-
-RUN sed -i 's@//.*archive.ubuntu.com@//mirrors.ustc.edu.cn@g' /etc/apt/sources.list.d/ubuntu.sources \
-    && sed -i 's@//.*security.ubuntu.com@//mirrors.ustc.edu.cn@g' /etc/apt/sources.list.d/ubuntu.sources \
-    && sed -i 's@//.*ports.ubuntu.com@//mirrors.ustc.edu.cn@g' /etc/apt/sources.list.d/ubuntu.sources
-
-RUN apt update && apt install -y curl git build-essential\
-    libssl-dev pkg-config zlib1g-dev sudo && rm -rf /var/lib/apt/lists/*
-
 ENV XMAKE_ROOT=y
-RUN curl -fsSL https://xmake.io/shget.text | bash
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl git libssl-dev pkg-config zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://xmake.io/shget.text -o /tmp/install-xmake.sh \
+    && bash /tmp/install-xmake.sh \
+    && rm /tmp/install-xmake.sh
 ENV PATH="/root/.local/bin:$PATH"
 
 WORKDIR /app
 
-COPY xmake.lua .
-
+COPY xmake.lua ./
 COPY server/ server/
+COPY test/ test/
 
-COPY 3rdparty/ 3rdparty/
+RUN xmake f -m release -y \
+    && xmake build fosu-awakelion::awakelion-viewer-server \
+    && xmake install -o /out fosu-awakelion::awakelion-viewer-server
 
-RUN xmake f -m release -y -v && xmake -a
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libstdc++6 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /out/bin/awakelion-viewer-server /usr/local/bin/awakelion-viewer-server
 
 EXPOSE 1234
 
-CMD ["xmake", "run", "fosu-awakelion::awakelion-viewer-server"]
+ENTRYPOINT ["awakelion-viewer-server"]
