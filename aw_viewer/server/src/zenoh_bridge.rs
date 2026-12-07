@@ -1,4 +1,5 @@
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use awakelion_protocol::{
     ControlCommand, DEFAULT_HOST_PREFIX, LogTimestamp, PayloadEncoding, StreamStateKind,
@@ -347,8 +348,8 @@ fn spawn_zenoh_bridge_internal(
         }
 
         drop(ingestor);
-        let _ = subscriber.undeclare().await;
-        let _ = session.close().await;
+        let _ = tokio::time::timeout(Duration::from_secs(2), subscriber.undeclare()).await;
+        let _ = tokio::time::timeout(Duration::from_secs(2), session.close()).await;
         metrics.set_state(StreamStateKind::Stopped, None);
         notify();
         tracing::info!("zenoh bridge stopped");

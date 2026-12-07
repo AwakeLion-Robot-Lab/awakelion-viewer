@@ -312,18 +312,49 @@ impl StreamManager {
     ) -> Result<RuntimeStateSnapshot, String> {
         let result = match cmd {
             RuntimeCommand::SetHostPrefix { host_prefix } => {
+                tracing::info!(host_prefix = %host_prefix, "updating host prefix");
                 self.apply_host_prefix(&host_prefix).await
             }
-            RuntimeCommand::ConfigureZenoh(cfg) => self.apply_zenoh_config(cfg).await,
-            RuntimeCommand::AddSocketStream(cfg) => self.add_socket_stream(cfg).await,
+            RuntimeCommand::ConfigureZenoh(cfg) => {
+                tracing::info!(
+                    enabled = cfg.enabled,
+                    connect = ?cfg.connect_endpoints,
+                    key_expr = ?cfg.key_expr,
+                    "updating zenoh bridge configuration"
+                );
+                self.apply_zenoh_config(cfg).await
+            }
+            RuntimeCommand::AddSocketStream(cfg) => {
+                tracing::info!(
+                    kind = ?cfg.kind,
+                    bind_addr = %cfg.bind_addr,
+                    encoding = ?cfg.encoding,
+                    "starting socket stream"
+                );
+                self.add_socket_stream(cfg).await
+            }
             RuntimeCommand::SetStreamEnabled { id, enabled } => {
+                tracing::info!(stream_id = %id, enabled, "toggling stream state");
                 self.set_stream_enabled(&id, enabled).await
             }
-            RuntimeCommand::RemoveStream { id } => self.remove_stream(&id).await,
+            RuntimeCommand::RemoveStream { id } => {
+                tracing::info!(stream_id = %id, "removing stream");
+                self.remove_stream(&id).await
+            }
             RuntimeCommand::UpsertProtoFiles { files, replace } => {
-                self.decoder.upsert_proto_files(files, replace).map(|_| ())
+                let file_count = files.len();
+                let res = self.decoder.upsert_proto_files(files, replace);
+                if let Ok(ref snap) = res {
+                    tracing::info!(
+                        files = file_count,
+                        message_types = snap.message_types.len(),
+                        "compiled protobuf schemas"
+                    );
+                }
+                res.map(|_| ())
             }
             RuntimeCommand::RemoveProtoFile { name } => {
+                tracing::info!(file = %name, "removing protobuf schema file");
                 self.decoder.remove_proto_file(&name).map(|_| ())
             }
             RuntimeCommand::ConfigureProtobufBindings {
@@ -331,15 +362,21 @@ impl StreamManager {
                 bindings,
                 use_embedded_timestamp,
                 timestamp_field,
-            } => self
-                .decoder
-                .configure_bindings(
-                    default_message_type,
-                    bindings,
-                    use_embedded_timestamp,
-                    timestamp_field,
-                )
-                .map(|_| ()),
+            } => {
+                tracing::info!(
+                    default_message_type = ?default_message_type,
+                    binding_count = bindings.len(),
+                    "updated protobuf topic bindings"
+                );
+                self.decoder
+                    .configure_bindings(
+                        default_message_type,
+                        bindings,
+                        use_embedded_timestamp,
+                        timestamp_field,
+                    )
+                    .map(|_| ())
+            }
         };
 
         *self.last_error.write().expect("last error lock") = result.as_ref().err().cloned();

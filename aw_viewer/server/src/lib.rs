@@ -8,8 +8,10 @@ pub mod stream_manager;
 pub mod ws;
 pub mod zenoh_bridge;
 
+use std::future::IntoFuture as _;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::ws::WebSocketUpgrade;
@@ -27,6 +29,8 @@ use crate::decoder::DecoderRegistry;
 use crate::hub::Hub;
 use crate::stream_manager::StreamManager;
 use crate::ws::{WsQuery, ws_handler};
+
+const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 pub struct AppState {
@@ -116,24 +120,52 @@ where
         streams.start_default_zenoh().await;
     }
 
-    let hub_for_shutdown = Arc::clone(&hub);
+    let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
+    let hub_for_signal = Arc::clone(&hub);
+    let signal_task = tokio::spawn(async move {
+        shutdown.await;
+        hub_for_signal.shutdown();
+        let _ = stop_tx.send(true);
+    });
+
     let app = build_router(AppState {
         hub: Arc::clone(&hub),
         decoder,
         streams: Arc::clone(&streams),
     });
 
-    let result = axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(async move {
-        shutdown.await;
-        hub_for_shutdown.shutdown();
-    })
-    .await;
+    let mut serve_stop_rx = stop_rx.clone();
+    let mut serve_fut = std::pin::pin!(
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
+            let _ = serve_stop_rx.wait_for(|&stopped| stopped).await;
+        })
+        .into_future()
+    );
 
+    let result = tokio::select! {
+        res = &mut serve_fut => res,
+        _ = stop_rx.wait_for(|&stopped| stopped) => {
+            match tokio::time::timeout(GRACEFUL_SHUTDOWN_TIMEOUT, &mut serve_fut).await {
+                Ok(res) => res,
+                Err(_) => {
+                    tracing::warn!("timed out draining open HTTP/WebSocket connections; forcing server close");
+                    Ok(())
+                }
+            }
+        }
+    };
+
+    signal_task.abort();
     hub.shutdown();
-    streams.shutdown_all().await;
+    if tokio::time::timeout(GRACEFUL_SHUTDOWN_TIMEOUT, streams.shutdown_all())
+        .await
+        .is_err()
+    {
+        tracing::warn!("timed out waiting for background streams to stop");
+    }
     result
 }

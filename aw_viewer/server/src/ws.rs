@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use awakelion_protocol::{ClientRole, PayloadEncoding, TransportKind, decode_binary};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -127,7 +128,11 @@ async fn handle_socket(
                 break;
             }
         }
-        let _ = ws_sender.send(Message::Close(None)).await;
+        let _ = tokio::time::timeout(
+            Duration::from_millis(500),
+            ws_sender.send(Message::Close(None)),
+        )
+        .await;
     });
 
     let streams = Arc::clone(&state.streams);

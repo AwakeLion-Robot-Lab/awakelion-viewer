@@ -2,6 +2,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use clap::Parser;
 
+pub const DEFAULT_PORT: u16 = 1234;
+pub const FALLBACK_PORTS: [u16; 4] = [8080, 8081, 18080, 18081];
 pub const DEFAULT_MAX_QUEUE: usize = 1024;
 pub const MAX_FRAME_BYTES: usize = 1_048_576;
 
@@ -31,19 +33,18 @@ pub struct ServerConfig {
     )]
     pub host: IpAddr,
 
-    /// Listen TCP port (1..=65535).
+    /// Listen TCP port (1..=65535). Defaults to 1234 with automatic fallback when omitted.
     #[arg(
         short,
         long,
         env = "AWAKELION_PORT",
-        default_value_t = 1234,
         value_parser = parse_nonzero_port
     )]
-    pub port: u16,
+    pub port: Option<u16>,
 }
 
 impl ServerConfig {
-    pub fn socket_addr(&self) -> SocketAddr {
-        SocketAddr::new(self.host, self.port)
+    pub fn socket_addr_for(&self, port: u16) -> SocketAddr {
+        SocketAddr::new(self.host, port)
     }
 }
