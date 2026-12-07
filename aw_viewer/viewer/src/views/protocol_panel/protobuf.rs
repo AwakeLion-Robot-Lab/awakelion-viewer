@@ -175,7 +175,7 @@ pub(super) fn ProtobufTabSection(
             proto_feedback.set(Some(
                 l.pick(
                     "Enter a topic pattern and choose a message type",
-                    "请填写主题匹配规则并选择消息类型",
+                    "请填写话题匹配规则并选择消息类型",
                 )
                 .to_string(),
             ));
@@ -310,7 +310,7 @@ pub(super) fn ProtobufTabSection(
 
         <section class="drawer-section">
             <div class="section-title">
-                {move || state.locale.get().pick("Topic Bindings", "主题类型绑定")}
+                {move || state.locale.get().pick("Topic Bindings", "话题类型绑定")}
             </div>
             <div class="form-grid">
                 <label class="field-group">
@@ -328,7 +328,7 @@ pub(super) fn ProtobufTabSection(
                         <option value="">
                             {move || state.locale.get().pick(
                                 "None (use topic bindings)",
-                                "无（按主题绑定解析）",
+                                "无（按话题绑定解析）",
                             )}
                         </option>
                         <For

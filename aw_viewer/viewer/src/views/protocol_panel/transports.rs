@@ -315,7 +315,7 @@ pub(super) fn ZenohConfigSection(
                     <span class="field-label">
                         {move || state.locale.get().pick(
                             "Key expression (optional)",
-                            "订阅路径（留空按主机前缀）",
+                            "订阅路径（留空按设备前缀）",
                         )}
                     </span>
                     <input
@@ -492,7 +492,7 @@ pub(super) fn SocketFormSection(
 
                 <div class="form-two-col">
                     <label class="field-group">
-                        <span class="field-label">{move || state.locale.get().pick("Default Topic (optional)", "默认主题（可选）")}</span>
+                        <span class="field-label">{move || state.locale.get().pick("Default Topic (optional)", "默认话题（可选）")}</span>
                         <input
                             class="control drawer-input mono"
                             type="text"
@@ -502,7 +502,7 @@ pub(super) fn SocketFormSection(
                         />
                     </label>
                     <label class="field-group">
-                        <span class="field-label">{move || state.locale.get().pick("Host Prefix (optional)", "主机前缀（可选）")}</span>
+                        <span class="field-label">{move || state.locale.get().pick("Host Prefix (optional)", "设备前缀（可选）")}</span>
                         <input
                             class="control drawer-input mono"
                             type="text"

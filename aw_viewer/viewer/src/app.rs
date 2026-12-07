@@ -52,27 +52,29 @@ pub fn App() -> impl IntoView {
                         class:active=move || active_view.get() == ActiveView::Topics
                         on:click=move |_| active_view.set(ActiveView::Topics)
                     >
-                        {move || state.locale.get().pick("Topics", "主题")}
+                        {move || state.locale.get().pick("Topics", "话题")}
                     </button>
                 </nav>
 
                 <div class="topbar-controls">
                     <button
                         type="button"
-                        class="topbar-tool-btn"
+                        class="topbar-icon-btn locale-btn"
+                        class:is-zh=move || state.locale.get() == Locale::Zh
                         title=move || state.locale.get().pick("Switch to Chinese", "切换为英文")
                         aria-label=move || state.locale.get().pick("Switch language", "切换语言")
                         on:click=move |_| state.toggle_locale()
                     >
-                        {move || match state.locale.get() {
-                            Locale::En => "中文",
-                            Locale::Zh => "EN",
-                        }}
+                        <span class="icon-swap-stage" aria-hidden="true">
+                            <span class="locale-glyph glyph-zh">"中"</span>
+                            <span class="locale-glyph glyph-en">"EN"</span>
+                        </span>
                     </button>
 
                     <button
                         type="button"
-                        class="topbar-tool-btn icon-only"
+                        class="topbar-icon-btn theme-btn"
+                        class:is-light=move || state.theme.get() == Theme::Light
                         title=move || match state.theme.get() {
                             Theme::Dark => state.locale.get().pick("Light theme", "浅色模式"),
                             Theme::Light => state.locale.get().pick("Dark theme", "深色模式"),
@@ -80,19 +82,31 @@ pub fn App() -> impl IntoView {
                         aria-label=move || state.locale.get().pick("Toggle theme", "切换深浅模式")
                         on:click=move |_| state.toggle_theme()
                     >
-                        {move || match state.theme.get() {
-                            Theme::Dark => view! {
-                                <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-                                    <circle cx="8" cy="8" r="3" />
-                                    <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
-                                </svg>
-                            }.into_any(),
-                            Theme::Light => view! {
-                                <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8z" />
-                                </svg>
-                            }.into_any(),
-                        }}
+                        <span class="icon-swap-stage" aria-hidden="true">
+                            <svg
+                                class="icon theme-icon icon-sun"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <circle cx="12" cy="12" r="4" />
+                                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                            </svg>
+                            <svg
+                                class="icon theme-icon icon-moon"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                            </svg>
+                        </span>
                     </button>
 
                     <ProtocolTriggerButton state=state />

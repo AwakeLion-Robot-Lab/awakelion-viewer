@@ -72,7 +72,7 @@ pub fn HostnameBubbles(state: ViewerState) -> impl IntoView {
         <div
             class="device-bubbles"
             role="group"
-            aria-label=move || state.locale.get().pick("Connected hosts", "在线主机")
+            aria-label=move || state.locale.get().pick("Connected devices", "在线设备")
         >
             <button
                 type="button"
@@ -85,7 +85,7 @@ pub fn HostnameBubbles(state: ViewerState) -> impl IntoView {
                 }
             >
                 <span class="host-dot all" aria-hidden="true"></span>
-                <span class="host-name">{move || state.locale.get().pick("All Hosts", "全部主机")}</span>
+                <span class="host-name">{move || state.locale.get().pick("All Devices", "全部设备")}</span>
                 <span class="host-metric">
                     {move || devices.with(Vec::len)}
                 </span>

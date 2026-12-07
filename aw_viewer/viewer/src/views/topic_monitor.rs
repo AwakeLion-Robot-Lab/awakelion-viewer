@@ -29,7 +29,7 @@ pub fn TopicMonitor(state: ViewerState) -> impl IntoView {
         <div class="viewer">
             <header class="header">
                 <div class="identity">
-                    <strong>{move || state.locale.get().pick("Topics", "主题")}</strong>
+                    <strong>{move || state.locale.get().pick("Topics", "话题")}</strong>
                     <span
                         class=move || format!("status-marker {}", state.connection_status.get().css_class())
                         aria-hidden="true"
@@ -40,7 +40,7 @@ pub fn TopicMonitor(state: ViewerState) -> impl IntoView {
                             match state.locale.get() {
                                 crate::i18n::Locale::En if count == 1 => "1 topic".to_string(),
                                 crate::i18n::Locale::En => format!("{count} topics"),
-                                crate::i18n::Locale::Zh => format!("{count} 个主题"),
+                                crate::i18n::Locale::Zh => format!("{count} 个话题"),
                             }
                         }}
                     </span>
@@ -52,7 +52,7 @@ pub fn TopicMonitor(state: ViewerState) -> impl IntoView {
                         title_en="Filter by node"
                         title_zh="按节点筛选"
                         aria_en="Filter topics by node"
-                        aria_zh="按节点筛选主题"
+                        aria_zh="按节点筛选话题"
                     />
 
                     <input
@@ -61,8 +61,8 @@ pub fn TopicMonitor(state: ViewerState) -> impl IntoView {
                         name="topic-filter"
                         autocomplete="off"
                         spellcheck="false"
-                        placeholder=move || state.locale.get().pick("Search topics…", "搜索主题…")
-                        aria-label=move || state.locale.get().pick("Search topics", "搜索主题")
+                        placeholder=move || state.locale.get().pick("Search topics…", "搜索话题…")
+                        aria-label=move || state.locale.get().pick("Search topics", "搜索话题")
                         prop:value=move || topic_filter.get()
                         on:input=move |ev| topic_filter.set(event_target_value(&ev))
                     />
@@ -87,8 +87,8 @@ pub fn TopicMonitor(state: ViewerState) -> impl IntoView {
                         </button>
                         <button
                             class="action-clear"
-                            title=move || state.locale.get().pick("Clear topics", "清空主题")
-                            aria-label=move || state.locale.get().pick("Clear topics", "清空主题")
+                            title=move || state.locale.get().pick("Clear topics", "清空话题")
+                            aria-label=move || state.locale.get().pick("Clear topics", "清空话题")
                             on:click=on_clear
                         >
                             <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">
@@ -107,9 +107,9 @@ pub fn TopicMonitor(state: ViewerState) -> impl IntoView {
                         let text = move || {
                             let l = state.locale.get();
                             if state.topics.with(|tracker| tracker.is_empty()) {
-                                l.pick("No topics yet", "暂无主题数据").to_string()
+                                l.pick("No topics yet", "暂无话题数据").to_string()
                             } else {
-                                l.pick("No matching topics", "没有匹配的主题").to_string()
+                                l.pick("No matching topics", "没有匹配的话题").to_string()
                             }
                         };
                         view! { <div class="empty-state">{text}</div> }

@@ -1,7 +1,7 @@
 mod protobuf;
 mod transports;
 
-use awakelion_protocol::{RuntimeCommand, StreamStateKind, TransportKind};
+use awakelion_protocol::{RuntimeCommand, StreamStateKind};
 use leptos::prelude::*;
 use web_sys::KeyboardEvent;
 
@@ -29,38 +29,6 @@ pub(super) fn trim_non_empty_str(raw: &str) -> Option<String> {
 pub fn ProtocolTriggerButton(state: ViewerState) -> impl IntoView {
     let runtime = state.runtime;
 
-    let summary_pills = move || {
-        runtime.with(|rt| {
-            let mut pills: Vec<(&'static str, &'static str)> = Vec::new();
-            let mut udp_count = 0usize;
-            let mut tcp_count = 0usize;
-            let mut zenoh_state = StreamStateKind::Stopped;
-            for stream in &rt.streams {
-                match stream.transport {
-                    TransportKind::WebSocket => {}
-                    TransportKind::Zenoh => zenoh_state = stream.state,
-                    TransportKind::Udp if stream.state == StreamStateKind::Active => udp_count += 1,
-                    TransportKind::Tcp if stream.state == StreamStateKind::Active => tcp_count += 1,
-                    _ => {}
-                }
-            }
-            pills.push(("WS", "ws"));
-            if zenoh_state == StreamStateKind::Active || zenoh_state == StreamStateKind::Starting {
-                pills.push(("ZENOH", "zenoh"));
-            }
-            if udp_count > 0 {
-                pills.push(("UDP", "udp"));
-            }
-            if tcp_count > 0 {
-                pills.push(("TCP", "tcp"));
-            }
-            if !rt.protobuf.message_types.is_empty() {
-                pills.push(("PB", "pb"));
-            }
-            pills
-        })
-    };
-
     let has_error = move || {
         runtime.with(|rt| {
             rt.last_error.is_some()
@@ -69,48 +37,34 @@ pub fn ProtocolTriggerButton(state: ViewerState) -> impl IntoView {
         })
     };
 
-    let prefix_display = move || {
-        runtime.with(|rt| {
-            if rt.host_prefix.is_empty() {
-                "*".to_string()
-            } else {
-                rt.host_prefix.clone()
-            }
-        })
-    };
-
     view! {
         <button
             type="button"
-            class="protocol-trigger"
+            class="topbar-icon-btn settings-btn"
             class:active=move || state.protocol_panel_open.get()
             class:has-error=has_error
             aria-expanded=move || state.protocol_panel_open.get().to_string()
-            aria-label=move || state.locale.get().pick(
-                "Protocol and decoder settings",
-                "协议与解码设置",
-            )
+            title=move || state.locale.get().pick("Protocol settings", "协议设置")
+            aria-label=move || state.locale.get().pick("Protocol settings", "协议设置")
             on:click=move |_| state.protocol_panel_open.update(|open| *open = !*open)
         >
-            <span
-                class="protocol-trigger-prefix"
-                title=move || state.locale.get().pick("Active host prefix", "当前主机前缀")
-            >
-                {move || format!("{}: {}", state.locale.get().pick("prefix", "前缀"), prefix_display())}
+            <span class="icon-swap-stage" aria-hidden="true">
+                <svg
+                    class="icon icon-gear"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                >
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                    <circle cx="12" cy="12" r="3" />
+                </svg>
             </span>
-            <span class="protocol-trigger-pills">
-                {move || {
-                    summary_pills()
-                        .into_iter()
-                        .map(|(label, cls)| {
-                            view! { <span class=format!("proto-mini-pill {cls}")>{label}</span> }
-                        })
-                        .collect_view()
-                }}
-            </span>
-            <span class="protocol-trigger-label">
-                {move || state.locale.get().pick("Protocols", "协议")}
-            </span>
+            <Show when=has_error>
+                <span class="topbar-error-dot" aria-hidden="true"></span>
+            </Show>
         </button>
     }
 }
@@ -144,17 +98,27 @@ pub fn ProtocolDrawer(
                     on:click=move |ev| ev.stop_propagation()
                 >
                     <header class="drawer-header">
-                        <div class="drawer-title">
-                            <strong>{move || state.locale.get().pick("Protocols", "协议设置")}</strong>
-                            <span class="drawer-subtitle">"Zenoh · Socket · Protobuf"</span>
-                        </div>
+                        <strong class="drawer-title">
+                            {move || state.locale.get().pick("Protocols", "协议设置")}
+                        </strong>
                         <button
                             type="button"
                             class="drawer-close"
                             aria-label=move || state.locale.get().pick("Close", "关闭")
                             on:click=move |_| state.protocol_panel_open.set(false)
                         >
-                            "×"
+                            <svg
+                                class="icon"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                            >
+                                <path d="M18 6 6 18M6 6l12 12" />
+                            </svg>
                         </button>
                     </header>
 
@@ -241,9 +205,9 @@ fn HostPrefixSection(state: ViewerState, ws: StoredValue<WsClient, LocalStorage>
         <section class="drawer-section prefix-section">
             <div class="section-row">
                 <label class="field-label" for="viewer-host-prefix">
-                    {move || state.locale.get().pick("Host Prefix", "主机前缀")}
+                    {move || state.locale.get().pick("Host Prefix", "设备前缀")}
                 </label>
-                <span class="field-hint">
+                <span class="field-hint mono">
                     {move || {
                         let p = host_prefix_input.get();
                         let trimmed = p.trim().trim_matches('/');
