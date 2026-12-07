@@ -19,14 +19,14 @@
   </p>
 </div>
 
-Awakelion Viewer 是使用 Rust 2024 编写的实时日志与话题观测工具，将多协议中继（WebSocket、Zenoh、UDP、TCP）、进程内 Protobuf 编译解码器与内嵌 WebAssembly 界面打包为单个可执行文件。
+Awakelion Viewer 是使用 Rust 2024 编写的实时日志与话题观测工具，把多协议中继（WebSocket、Zenoh、UDP、TCP）、进程内 Protobuf 编译解码器与内嵌 WebAssembly 界面打包为单个可执行文件。
 
 使用 Awakelion Viewer 可以：
 
-- 汇聚、搜索和过滤多台机器人节点的日志，并向远端节点发送 `SET_LEVEL` 日志级别控制指令。
-- 观测 WebSocket、Zenoh、UDP 和 TCP 的实时话题与发布频率，在顶部气泡栏按设备查看在线状态与协议徽标（`WS`、`ZENOH`、`UDP`、`TCP`、`PB`）。
-- 在网页界面中实时修改设备前缀（`<prefix>/<hostname>/<topic>`）、启停或编辑数据流，以及上传编译 `.proto` 文件并配置话题类型绑定。
-- 在顶栏一键切换中英文界面与深浅色主题。
+- 按主机、节点、关键字和最低日志级别（`DEBUG` 至 `FATAL`）实时筛选多台机器人节点的日志，并向远端节点下发 `SET_LEVEL` 控制指令。
+- 观测 WebSocket、Zenoh、UDP 和 TCP 的实时话题与发布频率，在顶部在线/离线分组设备栏查看协议徽标（`WS`、`ZENOH`、`UDP`、`TCP`、`PB`）与计数标识（`1t` 表示 1 个话题，`1c` 表示 1 个连接节点）。
+- 在网页抽屉中实时修改设备前缀（`<prefix>/<hostname>/<topic>`）、管理数据流监听，并上传编译 `.proto` 文件配置话题类型绑定。
+- 在顶栏切换中英文界面与深浅色主题。
 
 ## 快速开始
 
@@ -34,10 +34,10 @@ Awakelion Viewer 是使用 Rust 2024 编写的实时日志与话题观测工具�
 
 从 [GitHub Releases](https://github.com/AwakeLion-Robot-Lab/awakelion-viewer/releases) 下载对应平台压缩包（`linux-x86_64`、`linux-aarch64` 或 `windows-x86_64`）并解压：
 
-- **Linux**：运行 `./awakelion-viewer`（或指定端口 `./awakelion-viewer --host 0.0.0.0 --port 1234`）。
+- **Linux**：运行 `./awakelion-viewer`（或指定地址 `./awakelion-viewer --host 0.0.0.0 --port 1234`）。
 - **Windows**：双击 `awakelion-viewer.exe`，或在 PowerShell 中运行 `.\awakelion-viewer.exe`。
 
-服务启动后会在终端输出实际访问地址（`url=http://127.0.0.1:<port>`），在浏览器打开即可使用；按 `Ctrl+C` 或直接关闭控制台窗口可退出服务。若要让当前页面连接另一台中继服务器，在地址后附加 `?ws=ws://<host>:<port>/ws`。
+服务启动后会在终端打印实际访问地址（`url=http://127.0.0.1:<port>`），用浏览器打开即可使用；按 `Ctrl+C` 或关闭控制台窗口可停止服务。若要连接其他中继服务器，在页面地址后附加 `?ws=ws://<host>:<port>/ws`。
 
 ### 构建（Linux / Windows）
 
@@ -48,16 +48,16 @@ rustup target add wasm32-unknown-unknown
 cargo install --locked trunk
 ```
 
-依次构建 WebAssembly 前端与单个可执行文件：
+先构建 WebAssembly 前端，再编译单二进制服务端：
 
 ```bash
 cd aw_viewer/viewer
 trunk build --release
 cd ../..
-cargo build --release -p awakelion-server --bin awakelion-viewer
+cargo build --locked --release -p awakelion-server --bin awakelion-viewer
 ```
 
-编译产物位于 `./target/release/awakelion-viewer`（Linux）或 `.\target\release\awakelion-viewer.exe`（Windows）。
+产物生成在 `./target/release/awakelion-viewer`（Linux）或 `.\target\release\awakelion-viewer.exe`（Windows）。
 
 ### Docker Compose
 
@@ -65,11 +65,11 @@ cargo build --release -p awakelion-server --bin awakelion-viewer
 docker compose up --build
 ```
 
-容器暴露 `1234` 端口（同时映射 `5173:1234`）。在浏览器打开 `http://localhost:1234`，WebSocket 生产者连接 `ws://localhost:1234/ws`。
+容器暴露 `1234` 端口（同时映射 `5173:1234`）。浏览器访问 `http://localhost:1234`，WebSocket 生产者连接 `ws://localhost:1234/ws`。
 
-### 启动参数与环境变量
+### 配置参数
 
-命令行参数用于设置 HTTP 与 WebSocket 监听地址；设备前缀、Zenoh、UDP/TCP 数据流与 Protobuf 协议均在网页右上角的设置抽屉中实时配置。
+命令行参数控制 HTTP 与 WebSocket 监听地址；设备前缀、Zenoh、UDP/TCP 数据流与 Protobuf 协议均在网页右上角的设置抽屉中实时配置。
 
 | 参数                | 环境变量         | 默认值    | 说明                                                            |
 | ------------------- | ---------------- | --------- | --------------------------------------------------------------- |
@@ -80,27 +80,27 @@ docker compose up --build
 
 | Crate                  | 路径                                     | 职责                                                                                                                               |
 | ---------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `awakelion-protocol`   | [aw_viewer/protocol](aw_viewer/protocol) | JSON / MessagePack 线协议编解码、日志字段归一、`host_prefix` 提取、运行时配置模型、环形日志缓冲、虚拟窗口、话题追踪与地址解析。     |
-| `awakelion-server`     | [aw_viewer/server](aw_viewer/server)     | `tokio` / `axum` 中继服务、Zenoh 与 UDP/TCP 数据流管理、`protox` + `prost-reflect` 动态解码器、`/healthz` 探活与内嵌静态资源服务。 |
-| `awakelion-viewer-web` | [aw_viewer/viewer](aw_viewer/viewer)     | 基于 Leptos CSR 构建的 WebAssembly 前端，提供全局设备与协议气泡栏、协议设置抽屉、虚拟滚动日志与话题视图。                         |
+| `awakelion-protocol`   | [aw_viewer/protocol](aw_viewer/protocol) | JSON / MessagePack 编解码、日志字段归一与级别排序、`host_prefix` 提取、运行时模型、环形日志缓冲与话题追踪。                        |
+| `awakelion-server`     | [aw_viewer/server](aw_viewer/server)     | 限线程 `tokio` / `axum` 中继服务、Zenoh 与 UDP/TCP 数据流管理、`protox` + `prost-reflect` 动态解码器、`/healthz` 与静态资源服务。 |
+| `awakelion-viewer-web` | [aw_viewer/viewer](aw_viewer/viewer)     | Leptos WebAssembly 前端，包含在线/离线分组设备栏、按帧合批虚拟滚动日志与话题视图，以及协议设置抽屉。                              |
 
-- **会话角色**：WebSocket 连接可通过 `role=producer` 或 `role=viewer` 声明角色，未声明时归为 `legacy`。`producer` 和 `legacy` 显示在在线设备目录中；仅 `viewer` 接收目录更新并执行数据流与协议配置命令。
-- **设备前缀与实时气泡**：默认前缀为 `awakelion`（可在 **协议设置 → 设备前缀** 修改并即时生效）。符合 `<prefix>/<hostname>/<topic>` 或携带前缀字段的 WebSocket、Zenoh、UDP、TCP 数据会剥离前缀并提取设备名，顶部气泡栏实时展示设备与协议徽标。
-- **共享解码注册表**：全部传输协议共用 `DecoderRegistry`，在运行时编译 `.proto` 文件（含 `google.protobuf.*` 标准类型），支持 Protobuf、JSON、MessagePack 和 UTF-8 文本解码，对超过 `256 KiB` 的二进制负载输出十六进制摘要。
-- **每会话背压隔离**：每个会话拥有独立有界发送队列（容量 `1024` 帧，单帧上限 `1 MiB`）。慢消费标签页队满时只丢弃发往该会话的新帧并计入 `dropped_frames`，不阻塞生产者。
+- **会话角色**：WebSocket 连接可通过 `role=producer` 或 `role=viewer` 声明角色，未声明时归为 `legacy`。`producer` 与 `legacy` 会出现在设备目录中；仅 `viewer` 接收目录更新并执行运行时配置命令。
+- **设备前缀与在线/离线分组**：默认前缀为 `awakelion`（可在协议设置 → 设备前缀修改并即时生效），跨协议剥离 `<prefix>/<hostname>/<topic>` 提取设备名。顶部设备栏直接平铺展示「在线」与「离线」两组，设备上下线时以轻量平移动效切换分组，离线设备仍可点击查看历史日志与最后话题快照。
+- **共享解码注册表**：全部传输协议共用 `DecoderRegistry`，在运行时编译 `.proto` 文件（含 `google.protobuf.*` 标准类型），支持 Protobuf、JSON、MessagePack 与 UTF-8 文本解码，对超过 `256 KiB` 的二进制负载输出十六进制摘要。
+- **轻量化运行约束**：服务端将 Tokio 工作线程上限控制在 `2..=4`，无前端订阅时跳过转发编码，并为每个会话配置 `1024` 帧有界队列（单帧上限 `1 MiB`）。前端按浏览器刷新帧合批写入日志与话题，仅克隆可视区域内的日志行，切换到另一视图时暂停隐藏视图渲染。
 
 ## 使用示例
 
-### 在界面中配置设备前缀、Zenoh、Socket 与 Protobuf
+### 在界面中配置数据流与 Protobuf
 
-1. 点击顶栏右上角设置图标打开 **协议设置** 抽屉。
-2. 在 **设备前缀** 输入前缀（例如 `my-lab/fleet`）并点击 **应用**。`my-lab/fleet/orin-01/imu` 等路径会立刻解析出设备 `orin-01` 并显示在顶部气泡栏。
-3. 在 **数据流** 标签页：
-   - 配置 **Zenoh**（可选节点地址、订阅路径覆盖和局域网自动发现）。
-   - 添加并发 **UDP**（单播或组播）与 **TCP** 监听流，按需选择拆包方式（`auto`、`datagram`、`newline`、`length_prefixed_u32`、`topic_prefix_nul`、`topic_prefix_u16`）和数据格式（`auto`、`protobuf`、`json`、`msgpack`、`text`）。
-4. 在 **Protobuf** 标签页：
-   - 一次上传一个或多个 `.proto` 文件（跨文件 `import` 在同批次内编译），点击已加载的文件标签可回填源码编辑。
-   - 设置默认消息类型或添加话题通配符绑定（例如 `**/imu`），并可提取消息内时间戳字段。
+1. 点击顶栏右上角设置图标打开「协议设置」抽屉。
+2. 在「设备前缀」填写前缀（例如 `my-lab/fleet`）并点击「应用」，`my-lab/fleet/orin-01/imu` 等路径会立刻解析出设备 `orin-01`。
+3. 打开「数据流」标签页：
+   - 配置 Zenoh 节点地址、订阅路径覆盖与局域网自动发现。
+   - 添加并发 UDP（单播或组播）与 TCP 监听流，按需选择拆包方式（`auto`、`datagram`、`newline`、`length_prefixed_u32`、`topic_prefix_nul`、`topic_prefix_u16`）和编码格式（`auto`、`protobuf`、`json`、`msgpack`、`text`）。
+4. 打开「Protobuf」标签页：
+   - 一次上传一个或多个 `.proto` 文件（跨文件 `import` 同批编译），点击已加载的文件标签可回填编辑。
+   - 选择默认消息类型或配置话题通配符绑定（例如 `**/imu`），并可按需提取消息内时间戳字段。
 
 ### 接入 WebSocket 生产者与日志客户端
 
@@ -110,7 +110,7 @@ ws://<host>:1234/ws?role=producer&topic=my-lab/fleet/orin-01/imu&encoding=protob
 ws://<host>:1234/
 ```
 
-握手请求头支持 `X-Awakelion-Hostname` 与 `X-Hostname`。来自 `awakelion-logger`（`ix-websocket`）或其他日志客户端的裸 MessagePack 与 JSON 帧会自动归一常见字段别名，并以 UTF-8 JSON 文本帧接收 `SET_LEVEL` 指令：
+握手请求头支持 `X-Awakelion-Hostname` 与 `X-Hostname`。来自 `awakelion-logger`（`ix-websocket`）或其他日志客户端的 MessagePack 与 JSON 帧会自动归一常见字段别名，并以 UTF-8 JSON 文本帧接收 `SET_LEVEL` 指令：
 
 ```json
 {"kind":"control","command":"SET_LEVEL","level":"INFO","target":"robot-a"}
@@ -124,16 +124,16 @@ curl http://127.0.0.1:1234/healthz
 
 ## 故障排查
 
-- **Windows 下默认 `1234` 端口被保留**：Hyper-V、WSL 或 Docker Desktop 可能保留包含 `1234` 的 TCP 端口段。未传 `--port` 时程序会自动探测可用端口（`8080`、`8081`、`18080`、`18081` 或系统分配端口）并打印实际访问地址；传入 `--port <PORT>` 可强制绑定指定端口。
+- **Windows 下默认 `1234` 端口被保留**：Hyper-V、WSL 或 Docker Desktop 可能保留包含 `1234` 的 TCP 端口段。未传 `--port` 时程序会自动探测可用端口（`8080`、`8081`、`18080`、`18081` 或系统分配端口）并打印实际访问地址；传入 `--port <PORT>` 可指定固定端口。
 - **开启调试日志**：运行 `RUST_LOG=awakelion_viewer=debug,awakelion_server=debug,tower_http=debug ./awakelion-viewer`。
-- **界面丢帧**：请求 `GET /healthz` 检查 `dropped_frames`，确认是否存在慢消费浏览器标签页。
-- **收不到 Zenoh 数据**：在 **协议设置 → 数据流** 检查 Zenoh 是否已启用、节点地址（或 `ZENOH_CONFIG`）是否正确，以及订阅路径是否匹配发布端。
-- **Protobuf 只显示十六进制摘要**：在 **协议设置 → Protobuf** 一次上传全部依赖的 `.proto` 文件，并配置对应的话题类型绑定或默认消息类型。
+- **界面丢帧**：请求 `GET /healthz` 查看 `dropped_frames`，排查是否存在慢消费浏览器标签页。
+- **收不到 Zenoh 数据**：在协议设置 → 数据流确认 Zenoh 已启用、节点地址（或 `ZENOH_CONFIG`）正确，且订阅路径与发布端一致。
+- **Protobuf 只显示十六进制摘要**：在协议设置 → Protobuf 一次上传全部依赖的 `.proto` 文件，并设置话题类型绑定或默认消息类型。
 
 ## 下一步
 
-- 查看 [CHANGELOG.md](CHANGELOG.md) 了解版本变更记录。
-- 查看 [.github/workflows/ci.yml](.github/workflows/ci.yml) 与 [.github/workflows/release.yml](.github/workflows/release.yml) 了解检查与打包流程。
+- 查看 [CHANGELOG.md](CHANGELOG.md) 了解版本变更历史。
+- 查看 [.github/workflows/ci.yml](.github/workflows/ci.yml) 与 [.github/workflows/release.yml](.github/workflows/release.yml) 了解构建与打包流程。
 
 ## 参与贡献
 

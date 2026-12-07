@@ -19,13 +19,13 @@
   </p>
 </div>
 
-Awakelion Viewer is a single-binary real-time log and topic viewer written in Rust 2024. It bundles a multi-protocol relay (WebSocket, Zenoh, UDP, TCP), an in-process Protobuf compiler and decoder, and an embedded Leptos WebAssembly interface.
+Awakelion Viewer is a single-binary real-time log and topic viewer written in Rust 2024. It packages a multi-protocol relay (WebSocket, Zenoh, UDP, TCP), an in-process Protobuf compiler and decoder, and an embedded Leptos WebAssembly interface in one executable.
 
 Use Awakelion Viewer to:
 
-- Stream, search, and filter structured logs from `awakelion-logger` and other producers, and send `SET_LEVEL` control commands to remote nodes.
-- Monitor topics and publish rates across WebSocket, Zenoh, UDP, and TCP with real-time device and protocol bubbles (`WS`, `ZENOH`, `UDP`, `TCP`, `PB`).
-- Change the host prefix (`<prefix>/<hostname>/<topic>`), start or stop transport streams, and upload `.proto` schemas directly in the browser UI.
+- Stream, search, and filter structured logs by host, node, keyword, and minimum log level (`DEBUG` through `FATAL`), while dispatching `SET_LEVEL` control commands to remote nodes.
+- Monitor topics and publish rates across WebSocket, Zenoh, UDP, and TCP from an inline online/offline device bar with protocol badges (`WS`, `ZENOH`, `UDP`, `TCP`, `PB`) and topic or node counters (`1t` for 1 topic, `1c` for 1 connected node).
+- Edit the host prefix (`<prefix>/<hostname>/<topic>`), manage transport listeners, and upload `.proto` schemas at runtime inside the browser drawer.
 - Switch between English and Simplified Chinese or dark and light themes from the top bar.
 
 ## Quick Start
@@ -54,7 +54,7 @@ Build the WebAssembly frontend, then compile the single-binary server:
 cd aw_viewer/viewer
 trunk build --release
 cd ../..
-cargo build --release -p awakelion-server --bin awakelion-viewer
+cargo build --locked --release -p awakelion-server --bin awakelion-viewer
 ```
 
 The executable is written to `./target/release/awakelion-viewer` on Linux or `.\target\release\awakelion-viewer.exe` on Windows.
@@ -69,10 +69,10 @@ The container exposes port `1234` (also mapped to `5173:1234`). Open `http://loc
 
 ### Configuration
 
-| Option              | Environment variable | Default | Description                                                                              |
-| ------------------- | -------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| Option              | Environment variable | Default   | Description                                                                              |
+| ------------------- | -------------------- | --------- | ---------------------------------------------------------------------------------------- |
 | `-H, --host <HOST>` | `AWAKELION_HOST`     | `0.0.0.0` | Listen IP address.                                                                       |
-| `-p, --port <PORT>` | `AWAKELION_PORT`     | `1234`  | Listen TCP port (`1..=65535`). When omitted, falls back automatically if `1234` is busy. |
+| `-p, --port <PORT>` | `AWAKELION_PORT`     | `1234`    | Listen TCP port (`1..=65535`). When omitted, falls back automatically if `1234` is busy. |
 
 Host prefix, Zenoh settings, UDP/TCP listeners, and `.proto` schemas are configured live in the top-right settings drawer.
 
@@ -80,25 +80,25 @@ Host prefix, Zenoh settings, UDP/TCP listeners, and `.proto` schemas are configu
 
 | Crate                  | Path                                     | Role                                                                                                                 |
 | ---------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `awakelion-protocol`   | [aw_viewer/protocol](aw_viewer/protocol) | Wire codecs (JSON/MessagePack), log normalization, `host_prefix` extraction, runtime models, buffers, topic tracker. |
-| `awakelion-server`     | [aw_viewer/server](aw_viewer/server)     | `tokio`/`axum` relay, `zenoh` and UDP/TCP streams, `protox` + `prost-reflect` decoder, `/healthz`, embedded assets.  |
-| `awakelion-viewer-web` | [aw_viewer/viewer](aw_viewer/viewer)     | Leptos WASM UI with device and protocol bubbles, settings drawer, and language/theme toggles.                        |
+| `awakelion-protocol`   | [aw_viewer/protocol](aw_viewer/protocol) | JSON/MessagePack codecs, log normalization and severity ranking, `host_prefix` parsing, runtime models, buffers.     |
+| `awakelion-server`     | [aw_viewer/server](aw_viewer/server)     | Bounded-thread `tokio`/`axum` relay, Zenoh and UDP/TCP bridges, `protox` + `prost-reflect` decoder, `/healthz`.      |
+| `awakelion-viewer-web` | [aw_viewer/viewer](aw_viewer/viewer)     | Leptos WASM UI with online/offline device groups, frame-batched virtual log and topic views, and settings drawer.    |
 
-- **Session roles**: WebSocket clients declare `role=producer` or `role=viewer` (undeclared connections default to `legacy`). Producers and legacy clients appear in the live device directory; only viewers receive directory updates and execute runtime stream commands.
-- **Host prefix and bubbles**: The default prefix `awakelion` (editable in **Protocols → Host Prefix**) extracts `<hostname>` from `<prefix>/<hostname>/<topic>` across WebSocket, Zenoh, UDP, and TCP, and updates the top bubble bar in real time.
+- **Session roles**: WebSocket clients declare `role=producer` or `role=viewer` (undeclared connections default to `legacy`). Producers and legacy clients populate the device directory; viewers receive directory updates and execute runtime stream commands.
+- **Host prefix and device groups**: The default prefix `awakelion` (editable in Protocols → Host Prefix) extracts `<hostname>` from `<prefix>/<hostname>/<topic>` across all transports. The top device bar groups hosts into inline Online and Offline sections so disconnected devices remain selectable for reviewing buffered logs and topic snapshots.
 - **Shared decoder registry**: All transports share `DecoderRegistry`, which compiles `.proto` files at runtime (including `google.protobuf.*`), decodes Protobuf, JSON, MessagePack, and UTF-8 text, and emits hex summaries above `256 KiB`.
-- **Per-session backpressure**: Each session has a `1024`-frame bounded queue (`1 MiB` max frame). Slow browser tabs drop newer frames without blocking producers.
+- **Lightweight resource bounds**: The server caps Tokio workers to `2..=4` threads, skips frame serialization when no viewers are attached, and isolates each session behind a `1024`-frame bounded queue (`1 MiB` max frame). The browser UI batches incoming logs and topics per animation frame, clones only visible log rows, and pauses rendering on hidden tabs.
 
 ## Examples
 
 ### Configure streams and Protobuf in the UI
 
-1. Click the top-right settings icon to open the **Protocols** drawer.
-2. Set **Host Prefix** (for example `my-lab/fleet`) and click **Apply**. Keys such as `my-lab/fleet/orin-01/imu` resolve to device `orin-01` immediately.
-3. Open the **Streams** tab:
-   - Configure **Zenoh** (optional peers/routers, key expression override, and LAN multicast discovery).
-   - Add concurrent **UDP** (unicast or multicast) and **TCP** listeners with packet framing (`auto`, `datagram`, `newline`, `length_prefixed_u32`, `topic_prefix_nul`, `topic_prefix_u16`) and encoding (`auto`, `protobuf`, `json`, `msgpack`, `text`).
-4. Open the **Protobuf** tab:
+1. Click the top-right settings icon to open the Protocols drawer.
+2. Set Host Prefix (for example `my-lab/fleet`) and click Apply. Paths such as `my-lab/fleet/orin-01/imu` resolve to device `orin-01` immediately.
+3. Open the Streams tab:
+   - Configure Zenoh peers/routers, key expression override, and LAN multicast discovery.
+   - Add concurrent UDP (unicast or multicast) and TCP listeners with framing (`auto`, `datagram`, `newline`, `length_prefixed_u32`, `topic_prefix_nul`, `topic_prefix_u16`) and encoding (`auto`, `protobuf`, `json`, `msgpack`, `text`).
+4. Open the Protobuf tab:
    - Upload one or more `.proto` files together (batch-compiled for cross-file imports) or click a loaded chip to edit inline.
    - Select a default message type or add topic glob bindings (for example `**/imu`), and optionally extract an embedded timestamp field.
 
@@ -110,7 +110,7 @@ ws://<host>:1234/ws?role=producer&topic=my-lab/fleet/orin-01/imu&encoding=protob
 ws://<host>:1234/
 ```
 
-Headers `X-Awakelion-Hostname` and `X-Hostname` are also recognized. MessagePack and JSON log frames from `awakelion-logger` (`ix-websocket`) or other loggers normalize automatically and receive `SET_LEVEL` as UTF-8 JSON:
+Handshake headers `X-Awakelion-Hostname` and `X-Hostname` are also accepted. MessagePack and JSON log frames from `awakelion-logger` (`ix-websocket`) or other loggers normalize automatically and receive `SET_LEVEL` as UTF-8 JSON:
 
 ```json
 {"kind":"control","command":"SET_LEVEL","level":"INFO","target":"robot-a"}
@@ -124,11 +124,11 @@ curl http://127.0.0.1:1234/healthz
 
 ## Troubleshooting
 
-- **Port `1234` reserved on Windows**: Hyper-V, WSL, or Docker Desktop may reserve TCP ranges covering `1234`. Starting without `--port` automatically falls back to an available port (`8080`, `8081`, `18080`, `18081`, or an OS-assigned port) and logs the active URL; pass `--port <PORT>` to require a specific port.
+- **Port `1234` reserved on Windows**: Hyper-V, WSL, or Docker Desktop may reserve TCP ranges covering `1234`. Starting without `--port` automatically probes fallback ports (`8080`, `8081`, `18080`, `18081`, or an OS-assigned port) and prints the active URL; pass `--port <PORT>` to bind a fixed port.
 - **Verbose server logs**: Run `RUST_LOG=awakelion_viewer=debug,awakelion_server=debug,tower_http=debug ./awakelion-viewer`.
-- **Dropped frames**: Check `dropped_frames` from `GET /healthz` when a browser tab falls behind high-rate streams.
-- **No Zenoh traffic**: Verify Zenoh is enabled in **Protocols → Streams**, confirm peer/router endpoints (or `ZENOH_CONFIG`), and check that the key expression matches your publisher.
-- **Protobuf shown as hex**: Upload all dependent `.proto` files together in **Protocols → Protobuf** and configure a topic binding or default message type.
+- **Dropped frames**: Inspect `dropped_frames` from `GET /healthz` when a browser tab falls behind high-rate streams.
+- **No Zenoh traffic**: Verify Zenoh is enabled in Protocols → Streams, confirm peer/router endpoints (or `ZENOH_CONFIG`), and verify that the key expression matches the publisher.
+- **Protobuf shown as hex**: Upload all dependent `.proto` files together in Protocols → Protobuf and configure a topic binding or default message type.
 
 ## Next steps
 
@@ -137,6 +137,6 @@ curl http://127.0.0.1:1234/healthz
 
 ## Contributing
 
-Run the checks defined in [.pre-commit-config.yaml](.pre-commit-config.yaml) and [.github/workflows/ci.yml](.github/workflows/ci.yml) before opening a pull request. Pushing a `v*` tag triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish Linux and Windows release archives.
+Run the checks in [.pre-commit-config.yaml](.pre-commit-config.yaml) and [.github/workflows/ci.yml](.github/workflows/ci.yml) before opening a pull request. Pushing a `v*` tag triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish Linux and Windows release archives.
 
 Licensed under the [Apache License 2.0](LICENSE).
