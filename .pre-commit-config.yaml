@@ -5,7 +5,23 @@ repos:
       - id: check-json
       - id: end-of-file-fixer
       - id: trailing-whitespace
-  - repo: https://github.com/cheshirekow/cmake-format-precommit
-    rev: v0.6.13
+  - repo: local
     hooks:
-      - id: cmake-format
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all -- --check
+        language: system
+        pass_filenames: false
+        types: [rust]
+      - id: cargo-clippy-native
+        name: cargo clippy (protocol + server)
+        entry: cargo clippy -p awakelion-protocol -p awakelion-server --all-targets -- -D warnings
+        language: system
+        pass_filenames: false
+        types: [rust]
+      - id: cargo-clippy-wasm
+        name: cargo clippy (viewer wasm32)
+        entry: cargo clippy -p awakelion-viewer-web --target wasm32-unknown-unknown --all-targets -- -D warnings
+        language: system
+        pass_filenames: false
+        types: [rust]

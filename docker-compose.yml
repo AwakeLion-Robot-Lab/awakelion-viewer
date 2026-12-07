@@ -1,19 +1,13 @@
 services:
-  server:
+  awakelion-viewer:
     build:
       context: .
-      dockerfile: docker/Dockerfile.server
+      dockerfile: docker/Dockerfile
       network: host
     ports:
       - "1234:1234"
+      - "5173:1234"
+    environment:
+      AWAKELION_HOST: "0.0.0.0"
+      AWAKELION_PORT: "1234"
     restart: always
-
-  viewer:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.viewer
-      network: host
-    ports:
-      - "5173:80"
-    depends_on:
-      - server

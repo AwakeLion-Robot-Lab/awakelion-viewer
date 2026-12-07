@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Build WebAssembly viewer
+        working-directory: aw_viewer/viewer
+        run: trunk build --release
+
+      - name: Clippy native crates
+        run: cargo clippy --locked -p awakelion-protocol -p awakelion-server --all-targets -- -D warnings
+
+      - name: Clippy WebAssembly viewer
+        run: cargo clippy --locked -p awakelion-viewer-web --target wasm32-unknown-unknown --all-targets -- -D warnings
+
+      - name: Build release binary
+        run: cargo build --locked --release -p awakelion-server --bin awakelion-viewer

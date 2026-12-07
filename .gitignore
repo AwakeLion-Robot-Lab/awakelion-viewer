@@ -1,48 +1,46 @@
-# Xmake files
-.xmake/
+# Rust and Cargo build artifacts
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
 
-# Build files
-build/
+# Trunk and WebAssembly frontend build output
+aw_viewer/viewer/dist/*
+!aw_viewer/viewer/dist/.gitkeep
+.trunk/
 
-# Vscode setting files
+# Test coverage and profiling output
+*.profraw
+*.profdata
+lcov.info
+cobertura.xml
+
+# Environment variables and local overrides
+.env
+.env.*
+!.env.example
+
+# Editor and IDE files
 .vscode/
+.idea/
+*.swp
+*.swo
+*~
 
-# Virtual environment
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and local scratch files
+*.log
+.tmp/
+.scratch/
+
+# AI tooling and local graph caches
+.agents/
+.codex/
+.code-review-graph/
+
+# Python virtual environments
 .venv/
-
-# Node modules
-viewer/node_modules/
-viewer/dist/
-
-# Prerequisites
-*.d
-
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
-
-# Executables
-*.exe
-*.out
-*.app

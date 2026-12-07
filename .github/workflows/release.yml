@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: Build WebAssembly viewer
+        working-directory: aw_viewer/viewer
+        run: trunk build --release
+
+      - name: Upload viewer dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewer-dist
+          path: aw_viewer/viewer/dist
+          if-no-files-found: error
+
+  build-binaries:
+    needs: build-frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: awakelion-viewer-linux-x86_64
+            bin: awakelion-viewer
+            archive: tar.gz
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            asset: awakelion-viewer-linux-aarch64
+            bin: awakelion-viewer
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: awakelion-viewer-windows-x86_64
+            bin: awakelion-viewer.exe
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Download viewer dist
+        uses: actions/download-artifact@v4
+        with:
+          name: viewer-dist
+          path: aw_viewer/viewer/dist
+
+      - name: Build release binary
+        run: cargo build --locked --release --target ${{ matrix.target }} -p awakelion-server --bin awakelion-viewer
+
+      - name: Package Unix archive
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist-pkg/${{ matrix.asset }}
+          cp target/${{ matrix.target }}/release/${{ matrix.bin }} dist-pkg/${{ matrix.asset }}/
+          cp LICENSE README.md dist-pkg/${{ matrix.asset }}/
+          chmod +x dist-pkg/${{ matrix.asset }}/${{ matrix.bin }}
+          tar -C dist-pkg -czf dist-pkg/${{ matrix.asset }}.tar.gz ${{ matrix.asset }}
+          (cd dist-pkg && sha256sum ${{ matrix.asset }}.tar.gz > ${{ matrix.asset }}.tar.gz.sha256)
+
+      - name: Package Windows archive
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $stage = "dist-pkg/${{ matrix.asset }}"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" "$stage/"
+          Copy-Item "LICENSE", "README.md" "$stage/"
+          Compress-Archive -Path $stage -DestinationPath "dist-pkg/${{ matrix.asset }}.zip" -Force
+          $hash = (Get-FileHash "dist-pkg/${{ matrix.asset }}.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ${{ matrix.asset }}.zip" | Set-Content -NoNewline "dist-pkg/${{ matrix.asset }}.zip.sha256"
+
+      - name: Upload release asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-${{ matrix.asset }}
+          path: |
+            dist-pkg/${{ matrix.asset }}.${{ matrix.archive }}
+            dist-pkg/${{ matrix.asset }}.${{ matrix.archive }}.sha256
+          if-no-files-found: error
+
+  publish-release:
+    if: github.ref_type == 'tag'
+    needs: build-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: asset-*
+          merge-multiple: true
+          path: release-files
+
+      - name: Combine SHA256SUMS
+        shell: bash
+        run: |
+          cd release-files
+          cat *.sha256 > SHA256SUMS.txt
+          rm -f *.sha256
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-files/*

@@ -1,15 +1,5 @@
-# Xmake files
-.xmake/
-
-# Build files
-build/
-
-# Vscode setting files
-.vscode/
-
-# Virtual environment
-.venv/
-
-# Node modules
-viewer/node_modules/
-viewer/dist/
+.git
+.tmp
+.code-review-graph
+target
+aw_viewer/viewer/dist
