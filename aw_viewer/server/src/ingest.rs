@@ -496,19 +496,19 @@ impl StreamSessionPool {
     }
 
     fn ensure_guard(&mut self, hostname: &str, remote_addr: Option<SocketAddr>) -> &SessionGuard {
-        let stream_id = &self.stream_id;
-        let transport = self.transport;
-        let hub = &self.hub;
-        self.guards.entry(hostname.to_string()).or_insert_with(|| {
-            let opened = hub.open_session(SessionOpenParams {
+        if !self.guards.contains_key(hostname) {
+            let opened = self.hub.open_session(SessionOpenParams {
                 role: ClientRole::Producer,
-                transport,
-                client_id: Some(format!("{stream_id}:{hostname}")),
+                transport: self.transport,
+                client_id: Some(format!("{}:{hostname}", self.stream_id)),
                 name: Some(hostname.to_string()),
                 hostname: Some(hostname.to_string()),
                 remote_addr,
             });
-            opened.guard
-        })
+            self.guards.insert(hostname.to_string(), opened.guard);
+        }
+        self.guards
+            .get(hostname)
+            .expect("session guard must exist after insert")
     }
 }

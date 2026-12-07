@@ -12,8 +12,8 @@ pub use host_prefix::{
     normalize_host_prefix, resolve_host_candidate, strip_host_prefix,
 };
 pub use log_record::{
-    LOG_LEVELS, LogLevel, LogRecord, LogTimestamp, format_timestamp_utc, normalize_log_record,
-    parse_timestamp,
+    LOG_LEVELS, LogLevel, LogRecord, LogTimestamp, format_timestamp_utc, level_severity_rank,
+    normalize_log_record, parse_timestamp,
 };
 pub use runtime::{
     PayloadEncoding, ProtoSourceFile, ProtobufConfigSnapshot, RuntimeCommand, RuntimeStateSnapshot,

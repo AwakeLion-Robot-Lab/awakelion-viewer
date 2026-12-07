@@ -1,5 +1,6 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
+use crate::buffer::contains_ignore_ascii_case;
 use crate::wire::{TopicSample, TransportKind};
 
 const DEFAULT_RATE_WINDOW_MS: f64 = 5000.0;
@@ -28,6 +29,15 @@ pub struct TopicFilter {
 
 impl TopicFilter {
     pub fn matches(&self, entry: &TopicSnapshot) -> bool {
+        let needle = self.normalized_query();
+        self.matches_with_needle(entry, &needle)
+    }
+
+    fn normalized_query(&self) -> String {
+        self.query.trim().to_ascii_lowercase()
+    }
+
+    fn matches_with_needle(&self, entry: &TopicSnapshot, needle: &str) -> bool {
         if let Some(selected_client) = &self.client_id
             && entry.client_id != *selected_client
         {
@@ -39,22 +49,21 @@ impl TopicFilter {
             return false;
         }
 
-        let needle = self.query.trim().to_ascii_lowercase();
         if needle.is_empty() {
             return true;
         }
 
-        entry.topic.to_ascii_lowercase().contains(&needle)
-            || entry.client_id.to_ascii_lowercase().contains(&needle)
-            || entry.hostname.to_ascii_lowercase().contains(&needle)
+        contains_ignore_ascii_case(&entry.topic, needle)
+            || contains_ignore_ascii_case(&entry.client_id, needle)
+            || contains_ignore_ascii_case(&entry.hostname, needle)
             || entry
                 .schema
                 .as_deref()
-                .is_some_and(|s| s.to_ascii_lowercase().contains(&needle))
+                .is_some_and(|s| contains_ignore_ascii_case(s, needle))
             || entry
                 .transport
-                .is_some_and(|t| t.short_label().to_ascii_lowercase().contains(&needle))
-            || entry.payload_pretty.to_ascii_lowercase().contains(&needle)
+                .is_some_and(|t| contains_ignore_ascii_case(t.short_label(), needle))
+            || contains_ignore_ascii_case(&entry.payload_pretty, needle)
     }
 }
 
@@ -94,6 +103,38 @@ impl TopicTracker {
         now_ms: f64,
         timestamp_text: String,
     ) -> &TopicSnapshot {
+        self.record_inner(sample, now_ms, timestamp_text, true)
+    }
+
+    /// Applies a burst of samples while pretty-printing only the final payload per topic key.
+    pub fn record_batch(&mut self, samples: &[(TopicSample, f64, String)]) {
+        if samples.is_empty() {
+            return;
+        }
+        let mut last_index_by_key: HashMap<(&str, &str), usize> =
+            HashMap::with_capacity(samples.len());
+        for (idx, (sample, _, _)) in samples.iter().enumerate() {
+            let client_id = sample.client_id.as_deref().unwrap_or("default");
+            last_index_by_key.insert((client_id, sample.topic.as_str()), idx);
+        }
+
+        for (idx, (sample, now_ms, timestamp_text)) in samples.iter().enumerate() {
+            let client_id = sample.client_id.as_deref().unwrap_or("default");
+            let is_last = last_index_by_key
+                .get(&(client_id, sample.topic.as_str()))
+                .copied()
+                == Some(idx);
+            self.record_inner(sample, *now_ms, timestamp_text.clone(), is_last);
+        }
+    }
+
+    fn record_inner(
+        &mut self,
+        sample: &TopicSample,
+        now_ms: f64,
+        timestamp_text: String,
+        format_payload: bool,
+    ) -> &TopicSnapshot {
         let client_id = sample
             .client_id
             .clone()
@@ -104,8 +145,6 @@ impl TopicTracker {
             .filter(|h| !h.trim().is_empty())
             .unwrap_or_else(|| client_id.clone());
         let key = format!("{client_id}::{}", sample.topic);
-        let payload_pretty = serde_json::to_string_pretty(&sample.payload)
-            .unwrap_or_else(|_| sample.payload.to_string());
 
         let tracked = self
             .entries
@@ -135,7 +174,10 @@ impl TopicTracker {
         }
         tracked.snapshot.sample_count += 1;
         tracked.snapshot.timestamp_text = timestamp_text;
-        tracked.snapshot.payload_pretty = payload_pretty;
+        if format_payload {
+            tracked.snapshot.payload_pretty = serde_json::to_string_pretty(&sample.payload)
+                .unwrap_or_else(|_| sample.payload.to_string());
+        }
         tracked.window_ms.push_back(now_ms);
 
         while tracked.window_ms.len() > self.max_rate_samples {
@@ -176,9 +218,10 @@ impl TopicTracker {
     }
 
     pub fn filter_keys(&self, filter: &TopicFilter) -> Vec<String> {
+        let needle = filter.normalized_query();
         self.entries
             .values()
-            .filter(|tracked| filter.matches(&tracked.snapshot))
+            .filter(|tracked| filter.matches_with_needle(&tracked.snapshot, &needle))
             .map(|tracked| tracked.snapshot.key.clone())
             .collect()
     }

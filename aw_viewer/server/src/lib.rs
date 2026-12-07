@@ -87,29 +87,6 @@ where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
     let hub = Arc::new(Hub::new(DEFAULT_MAX_QUEUE));
-    serve_with_hub(listener, hub, start_default_zenoh, shutdown).await
-}
-
-pub async fn run_with_hub<F>(
-    listener: TcpListener,
-    hub: Arc<Hub>,
-    shutdown: F,
-) -> std::io::Result<()>
-where
-    F: std::future::Future<Output = ()> + Send + 'static,
-{
-    serve_with_hub(listener, hub, false, shutdown).await
-}
-
-async fn serve_with_hub<F>(
-    listener: TcpListener,
-    hub: Arc<Hub>,
-    start_default_zenoh: bool,
-    shutdown: F,
-) -> std::io::Result<()>
-where
-    F: std::future::Future<Output = ()> + Send + 'static,
-{
     let ws_endpoint = listener
         .local_addr()
         .map(|addr| format!("ws://{addr}/ws"))

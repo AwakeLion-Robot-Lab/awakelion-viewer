@@ -1,4 +1,5 @@
 use std::io::{self, ErrorKind, IsTerminal};
+use std::thread;
 
 use awakelion_server::config::{DEFAULT_PORT, FALLBACK_PORTS, ServerConfig};
 use awakelion_server::run_with_listener;
@@ -6,6 +7,10 @@ use clap::Parser;
 use tokio::net::TcpListener;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
+
+const MIN_WORKER_THREADS: usize = 2;
+const MAX_WORKER_THREADS: usize = 4;
+const MAX_BLOCKING_THREADS: usize = 4;
 
 async fn wait_first_shutdown_signal() {
     #[cfg(windows)]
@@ -102,8 +107,24 @@ async fn bind_listener(config: &ServerConfig) -> io::Result<TcpListener> {
     }
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    let worker_threads = thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(MIN_WORKER_THREADS)
+        .clamp(MIN_WORKER_THREADS, MAX_WORKER_THREADS);
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(worker_threads)
+        .max_blocking_threads(MAX_BLOCKING_THREADS)
+        .thread_name("awakelion-rt")
+        .enable_all()
+        .build()
+        .expect("failed to build tokio runtime");
+
+    runtime.block_on(async_main());
+}
+
+async fn async_main() {
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {

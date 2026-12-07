@@ -41,6 +41,23 @@ impl LogLevel {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub fn severity_rank(&self) -> Option<u8> {
+        level_severity_rank(&self.0)
+    }
+}
+
+pub fn level_severity_rank(level: &str) -> Option<u8> {
+    match level.trim().to_ascii_uppercase().as_str() {
+        "TRACE" | "VERBOSE" => Some(0),
+        "DEBUG" | "DBG" => Some(1),
+        "INFO" | "INF" => Some(2),
+        "NOTICE" | "NTC" => Some(3),
+        "WARN" | "WARNING" | "WRN" => Some(4),
+        "ERROR" | "ERR" => Some(5),
+        "FATAL" | "CRITICAL" | "CRIT" | "EMERG" | "EMERGENCY" | "ALERT" | "PANIC" => Some(6),
+        _ => None,
+    }
 }
 
 impl fmt::Display for LogLevel {

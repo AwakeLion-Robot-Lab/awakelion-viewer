@@ -117,10 +117,17 @@ pub fn App() -> impl IntoView {
 
             <div class="content">
                 <div class="view-panel" class:hidden=move || active_view.get() != ActiveView::Logs>
-                    <LogViewer state=state ws=ws />
+                    <LogViewer
+                        state=state
+                        ws=ws
+                        active=Signal::derive(move || active_view.get() == ActiveView::Logs)
+                    />
                 </div>
                 <div class="view-panel" class:hidden=move || active_view.get() != ActiveView::Topics>
-                    <TopicMonitor state=state />
+                    <TopicMonitor
+                        state=state
+                        active=Signal::derive(move || active_view.get() == ActiveView::Topics)
+                    />
                 </div>
             </div>
 

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -171,6 +171,7 @@ pub struct OpenedSession {
 pub struct Hub {
     sessions: DashMap<SessionId, Arc<SessionEntry>>,
     next_id: AtomicU64,
+    active_subscribers: AtomicUsize,
     max_queue: usize,
     total_dropped_frames: AtomicU64,
     host_prefix: Arc<RwLock<String>>,
@@ -186,6 +187,7 @@ impl Hub {
         Self {
             sessions: DashMap::new(),
             next_id: AtomicU64::new(1),
+            active_subscribers: AtomicUsize::new(0),
             max_queue,
             total_dropped_frames: AtomicU64::new(0),
             host_prefix: Arc::new(RwLock::new(DEFAULT_HOST_PREFIX.to_string())),
@@ -299,6 +301,9 @@ impl Hub {
         });
 
         self.sessions.insert(session_id, Arc::clone(&entry));
+        if is_subscriber_role(params.role) {
+            self.active_subscribers.fetch_add(1, Ordering::Relaxed);
+        }
 
         if params.role == ClientRole::Viewer {
             self.send_directory_to(&entry);
@@ -318,10 +323,14 @@ impl Hub {
     }
 
     fn unregister(&self, session_id: SessionId) {
-        if let Some((_, removed)) = self.sessions.remove(&session_id)
-            && removed.role() != ClientRole::Viewer
-        {
-            self.broadcast_directory(None);
+        if let Some((_, removed)) = self.sessions.remove(&session_id) {
+            let role = removed.role();
+            if is_subscriber_role(role) {
+                self.active_subscribers.fetch_sub(1, Ordering::Relaxed);
+            }
+            if role != ClientRole::Viewer {
+                self.broadcast_directory(None);
+            }
         }
     }
 
@@ -419,6 +428,15 @@ impl Hub {
         else {
             return;
         };
+        if entry
+            .meta
+            .read()
+            .expect("session meta lock")
+            .formats
+            .contains(&format)
+        {
+            return;
+        }
         let inserted = {
             let mut meta = entry.meta.write().expect("session meta lock");
             meta.formats.insert(format)
@@ -592,6 +610,14 @@ impl Hub {
             previous_role
         };
 
+        let was_subscriber = is_subscriber_role(old_role);
+        let now_subscriber = is_subscriber_role(role);
+        if !was_subscriber && now_subscriber {
+            self.active_subscribers.fetch_add(1, Ordering::Relaxed);
+        } else if was_subscriber && !now_subscriber {
+            self.active_subscribers.fetch_sub(1, Ordering::Relaxed);
+        }
+
         if role == ClientRole::Viewer {
             self.send_directory_to(sender_entry);
             if old_role != ClientRole::Viewer {
@@ -609,8 +635,19 @@ impl Hub {
         topic_hint: Option<&str>,
         payload_label: Option<&str>,
     ) -> (Option<String>, bool) {
-        let host_prefix = self.host_prefix();
         let trimmed_payload_host = payload_host.map(str::trim).filter(|s| !s.is_empty());
+        let trimmed_label = payload_label.map(str::trim).filter(|s| !s.is_empty());
+
+        {
+            let meta = sender_entry.meta.read().expect("session meta lock");
+            let needs_label_update = meta.name == meta.client_id
+                && trimmed_label.is_some_and(|label| meta.name != label);
+            if meta.hostname_explicit && !needs_label_update {
+                return (meta.hostname.clone(), false);
+            }
+        }
+
+        let host_prefix = self.host_prefix();
         let candidate_host = trimmed_payload_host
             .map(|raw| resolve_host_candidate(raw, &host_prefix))
             .or_else(|| {
@@ -635,7 +672,7 @@ impl Hub {
         }
 
         if meta.name == meta.client_id
-            && let Some(label) = payload_label.map(str::trim).filter(|s| !s.is_empty())
+            && let Some(label) = trimmed_label
             && meta.name != label
         {
             meta.name = label.to_string();
@@ -660,6 +697,10 @@ impl Hub {
         );
         if identity_changed {
             self.broadcast_directory(None);
+        }
+
+        if self.active_subscribers.load(Ordering::Relaxed) == 0 {
+            return;
         }
 
         record.client_id = Some(sender_client_id.to_string());
@@ -689,20 +730,34 @@ impl Hub {
             Some(sample.topic.as_str()),
             sample.client_id.as_deref(),
         );
+
+        let inserted_new_topic = {
+            let already_known = sender_entry
+                .meta
+                .read()
+                .expect("session meta lock")
+                .topics
+                .contains(&sample.topic);
+            if already_known {
+                false
+            } else {
+                let mut meta = sender_entry.meta.write().expect("session meta lock");
+                meta.topics.insert(sample.topic.clone())
+            }
+        };
+        if identity_changed || inserted_new_topic {
+            self.broadcast_directory(None);
+        }
+
+        if self.active_subscribers.load(Ordering::Relaxed) == 0 {
+            return;
+        }
+
+        let topic_name = sample.topic.clone();
         sample.client_id = Some(sender_client_id.to_string());
         sample.hostname = resolved_host;
         if sample.transport.is_none() {
             sample.transport = Some(sender_entry.transport());
-        }
-
-        let topic_name = sample.topic.clone();
-
-        let inserted_new_topic = {
-            let mut meta = sender_entry.meta.write().expect("session meta lock");
-            meta.topics.insert(topic_name.clone())
-        };
-        if identity_changed || inserted_new_topic {
-            self.broadcast_directory(None);
         }
 
         let Some(outbound) = encode_matching_format(&WireFrame::Topic(sample), is_binary) else {
@@ -826,6 +881,10 @@ impl Hub {
             Err(mpsc::error::TrySendError::Closed(_)) => {}
         }
     }
+}
+
+fn is_subscriber_role(role: ClientRole) -> bool {
+    matches!(role, ClientRole::Viewer | ClientRole::Legacy)
 }
 
 enum ViewerTarget<'a> {

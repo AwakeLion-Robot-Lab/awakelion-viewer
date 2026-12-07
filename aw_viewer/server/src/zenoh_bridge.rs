@@ -5,7 +5,7 @@ use awakelion_protocol::{
     ControlCommand, DEFAULT_HOST_PREFIX, LogTimestamp, PayloadEncoding, StreamStateKind,
     TransportKind, default_zenoh_key_for_prefix, normalize_host_prefix,
 };
-use tokio::sync::{broadcast, oneshot, watch};
+use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 use zenoh::bytes::Encoding;
 use zenoh::sample::{Sample, SampleKind};
@@ -45,10 +45,6 @@ pub struct ZenohBridgeHandle {
 impl ZenohBridgeHandle {
     pub async fn stop_and_join(self) {
         let _ = self.stop_tx.send(true);
-        let _ = self.task.await;
-    }
-
-    pub async fn join(self) {
         let _ = self.task.await;
     }
 }
@@ -141,45 +137,6 @@ pub fn spawn_zenoh_bridge(
     metrics: Arc<StreamMetrics>,
     on_status_change: Option<StatusCallback>,
 ) -> Result<ZenohBridgeHandle, String> {
-    let (handle, _ready_rx) =
-        spawn_zenoh_bridge_internal(hub, decoder, host_prefix, config, metrics, on_status_change)?;
-    Ok(handle)
-}
-
-/// Starts a Zenoh bridge and waits until its subscriber is declared (for deterministic tests).
-pub async fn start_zenoh_bridge(
-    hub: Arc<Hub>,
-    decoder: Arc<DecoderRegistry>,
-    host_prefix: Arc<RwLock<String>>,
-    config: ZenohBridgeConfig,
-) -> Result<ZenohBridgeHandle, String> {
-    let metrics = Arc::new(StreamMetrics::new(
-        StreamStateKind::Starting,
-        config.key_expr.clone(),
-    ));
-    let (handle, ready_rx) =
-        spawn_zenoh_bridge_internal(hub, decoder, host_prefix, config, metrics, None)?;
-    match ready_rx.await {
-        Ok(Ok(())) => Ok(handle),
-        Ok(Err(err)) => {
-            handle.stop_and_join().await;
-            Err(err)
-        }
-        Err(_) => {
-            handle.stop_and_join().await;
-            Err("zenoh bridge stopped before becoming ready".to_string())
-        }
-    }
-}
-
-fn spawn_zenoh_bridge_internal(
-    hub: Arc<Hub>,
-    decoder: Arc<DecoderRegistry>,
-    host_prefix: Arc<RwLock<String>>,
-    config: ZenohBridgeConfig,
-    metrics: Arc<StreamMetrics>,
-    on_status_change: Option<StatusCallback>,
-) -> Result<(ZenohBridgeHandle, oneshot::Receiver<Result<(), String>>), String> {
     let key_expr = config.key_expr.trim().to_string();
     if key_expr.is_empty() {
         return Err("zenoh key expression must not be empty".to_string());
@@ -194,7 +151,6 @@ fn spawn_zenoh_bridge_internal(
     };
 
     let (stop_tx, mut stop_rx) = watch::channel(false);
-    let (ready_tx, ready_rx) = oneshot::channel();
     let mut shutdown_rx = hub.subscribe_shutdown();
     let mut control_rx = hub.subscribe_control();
     let fallback_control_prefix = config.control_prefix.trim_matches('/').to_string();
@@ -209,7 +165,6 @@ fn spawn_zenoh_bridge_internal(
     };
 
     let task = tokio::spawn(async move {
-        let mut ready_tx = Some(ready_tx);
         let open_result = tokio::select! {
             biased;
             stopped = wait_for_shutdown(&mut shutdown_rx) => {
@@ -235,10 +190,7 @@ fn spawn_zenoh_bridge_internal(
             Ok(session) => session,
             Err(err) => {
                 tracing::error!(error = %err, "zenoh bridge degraded: failed to open session");
-                metrics.set_state(StreamStateKind::Error, Some(err.clone()));
-                if let Some(tx) = ready_tx.take() {
-                    let _ = tx.send(Err(err));
-                }
+                metrics.set_state(StreamStateKind::Error, Some(err));
                 notify();
                 return;
             }
@@ -249,20 +201,14 @@ fn spawn_zenoh_bridge_internal(
             Err(err) => {
                 let msg = format!("failed to declare zenoh subscriber for '{key_expr}': {err}");
                 tracing::error!(error = %msg, "zenoh bridge degraded");
-                metrics.set_state(StreamStateKind::Error, Some(msg.clone()));
+                metrics.set_state(StreamStateKind::Error, Some(msg));
                 let _ = session.close().await;
-                if let Some(tx) = ready_tx.take() {
-                    let _ = tx.send(Err(msg));
-                }
                 notify();
                 return;
             }
         };
 
         metrics.set_state(StreamStateKind::Active, None);
-        if let Some(tx) = ready_tx.take() {
-            let _ = tx.send(Ok(()));
-        }
         notify();
 
         tracing::info!(
@@ -355,7 +301,7 @@ fn spawn_zenoh_bridge_internal(
         tracing::info!("zenoh bridge stopped");
     });
 
-    Ok((ZenohBridgeHandle { stop_tx, task }, ready_rx))
+    Ok(ZenohBridgeHandle { stop_tx, task })
 }
 
 async fn open_zenoh_with_fallback(

@@ -27,6 +27,15 @@
   --danger-bg: rgba(239, 75, 75, 0.11);
   --danger-border: rgba(239, 75, 75, 0.44);
 
+  --status-online: #22e57b;
+  --status-online-ring: rgba(34, 229, 123, 0.28);
+  --status-online-glow: rgba(34, 229, 123, 0.55);
+  --status-connecting: #f5b82e;
+  --status-connecting-ring: rgba(245, 184, 46, 0.28);
+  --status-offline: #f25454;
+  --status-offline-ring: rgba(242, 84, 84, 0.28);
+  --status-offline-glow: rgba(242, 84, 84, 0.48);
+
   --lvl-debug-rail: #6f7886;
   --lvl-debug-ink: #a2acb9;
   --lvl-info-rail: #2cc8d9;
@@ -95,6 +104,15 @@
   --danger-text: #c81e1e;
   --danger-bg: rgba(220, 38, 38, 0.08);
   --danger-border: rgba(220, 38, 38, 0.35);
+
+  --status-online: #10b95f;
+  --status-online-ring: rgba(16, 185, 95, 0.24);
+  --status-online-glow: rgba(16, 185, 95, 0.35);
+  --status-connecting: #d97706;
+  --status-connecting-ring: rgba(217, 119, 6, 0.24);
+  --status-offline: #dc2626;
+  --status-offline-ring: rgba(220, 38, 38, 0.22);
+  --status-offline-glow: rgba(220, 38, 38, 0.32);
 
   --lvl-debug-rail: #94a3b8;
   --lvl-debug-ink: #475569;
@@ -484,24 +502,83 @@ select {
   letter-spacing: -0.015em;
 }
 
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-default);
+  background: var(--surface-pill-neutral);
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    border-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out);
+}
+
+.status-pill.connected {
+  border-color: var(--signal-accent-border);
+  background: var(--signal-accent-bg);
+}
+
+.status-pill.connected .status-label {
+  color: var(--signal-accent-text);
+  font-weight: 600;
+}
+
+.status-pill.connecting {
+  border-color: rgba(245, 184, 46, 0.42);
+  background: rgba(245, 184, 46, 0.12);
+}
+
+.status-pill.connecting .status-label {
+  color: var(--lvl-warn-ink);
+  font-weight: 600;
+}
+
+.status-pill.disconnected {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.status-pill.disconnected .status-label {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
 .status-marker {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex: none;
-  background: #5b6472;
-  transition: background-color var(--dur-ui) var(--ease-out);
+  background: var(--status-offline);
+  box-shadow:
+    0 0 0 3px var(--status-offline-ring),
+    0 0 8px var(--status-offline-glow);
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    box-shadow var(--dur-ui) var(--ease-out);
 }
 
 .status-marker.connected {
-  background: var(--signal-accent);
-  box-shadow: 0 0 0 3px rgba(47, 211, 124, 0.16);
+  background: var(--status-online);
+  box-shadow:
+    0 0 0 3px var(--status-online-ring),
+    0 0 8px var(--status-online-glow);
 }
 
 .status-marker.connecting {
-  background: var(--lvl-warn-rail);
-  box-shadow: 0 0 0 3px rgba(229, 178, 34, 0.16);
+  background: var(--status-connecting);
+  box-shadow: 0 0 0 3px var(--status-connecting-ring);
   animation: signal-pulse 1.2s ease-in-out infinite;
+}
+
+.status-marker.disconnected {
+  background: var(--status-offline);
+  box-shadow:
+    0 0 0 3px var(--status-offline-ring),
+    0 0 8px var(--status-offline-glow);
 }
 
 @keyframes signal-pulse {
@@ -1322,6 +1399,76 @@ select.control option {
   display: none;
 }
 
+.device-group-divider {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  background: var(--hairline-default);
+}
+
+.device-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.device-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-subtle);
+  background: var(--surface-pill-neutral);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.device-group-label.online {
+  border-color: var(--signal-accent-border);
+  background: var(--signal-accent-bg);
+  color: var(--signal-accent-text);
+}
+
+.device-group-label.offline {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.device-group-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+
+.status-lamp {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.status-lamp.online {
+  background: var(--status-online);
+  box-shadow:
+    0 0 0 2.5px var(--status-online-ring),
+    0 0 7px var(--status-online-glow);
+}
+
+.status-lamp.offline {
+  background: var(--status-offline);
+  box-shadow:
+    0 0 0 2.5px var(--status-offline-ring),
+    0 0 7px var(--status-offline-glow);
+}
+
 .host-bubble {
   display: inline-flex;
   align-items: center;
@@ -1367,12 +1514,73 @@ select.control option {
   color: var(--ink-primary);
 }
 
+.host-bubble.is-offline {
+  border-style: dashed;
+  border-color: var(--danger-border);
+  opacity: 0.84;
+}
+
+.host-bubble.is-offline:hover {
+  opacity: 1;
+}
+
+.host-bubble.is-offline.active {
+  border-style: solid;
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--ink-primary);
+  opacity: 1;
+}
+
+.host-bubble.is-offline.active .host-metric {
+  color: var(--danger-text);
+}
+
+.host-bubble.slide-to-online {
+  animation: device-slide-to-online 240ms var(--ease-arrive);
+}
+
+.host-bubble.slide-to-offline {
+  animation: device-slide-to-offline 240ms var(--ease-arrive);
+}
+
+@keyframes device-slide-to-online {
+  0% {
+    opacity: 0.25;
+    transform: translateX(18px);
+    border-color: var(--status-online);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes device-slide-to-offline {
+  0% {
+    opacity: 0.25;
+    transform: translateX(-18px);
+    border-color: var(--status-offline);
+  }
+  100% {
+    opacity: 0.84;
+    transform: translateX(0);
+  }
+}
+
 .host-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex: none;
   background: var(--ink-muted);
+}
+
+.host-dot.offline {
+  background: var(--status-offline);
+  box-shadow:
+    0 0 0 2.5px var(--status-offline-ring),
+    0 0 6px var(--status-offline-glow);
 }
 
 .host-dot.all {

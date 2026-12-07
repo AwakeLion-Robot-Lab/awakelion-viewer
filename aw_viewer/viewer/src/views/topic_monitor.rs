@@ -5,10 +5,13 @@ use crate::state::ViewerState;
 use crate::views::client_selector::ClientSelector;
 
 #[component]
-pub fn TopicMonitor(state: ViewerState) -> impl IntoView {
+pub fn TopicMonitor(state: ViewerState, active: Signal<bool>) -> impl IntoView {
     let topic_filter = RwSignal::new(String::new());
 
     let filtered_keys = Memo::new(move |_| {
+        if !active.get() {
+            return Vec::new();
+        }
         let filter = TopicFilter {
             query: topic_filter.get(),
             client_id: state.selected_client.get(),

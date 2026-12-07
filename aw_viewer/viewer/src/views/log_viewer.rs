@@ -1,4 +1,4 @@
-use awakelion_protocol::{ControlCommand, LOG_LEVELS, LogFilter, VirtualWindow, WireFrame};
+use awakelion_protocol::{ControlCommand, LOG_LEVELS, LogFilter, WireFrame};
 use leptos::html;
 use leptos::prelude::*;
 
@@ -29,55 +29,91 @@ fn persist_font_size(size: i32) {
 }
 
 #[component]
-pub fn LogViewer(state: ViewerState, ws: StoredValue<WsClient, LocalStorage>) -> impl IntoView {
+pub fn LogViewer(
+    state: ViewerState,
+    ws: StoredValue<WsClient, LocalStorage>,
+    active: Signal<bool>,
+) -> impl IntoView {
     let filter_text = RwSignal::new(String::new());
     let selected_level = RwSignal::new("DEBUG".to_string());
     let auto_scroll = RwSignal::new(true);
     let font_size = RwSignal::new(load_persisted_font_size());
     let scroll_top = RwSignal::new(0.0_f64);
     let viewport_height = RwSignal::new(640.0_f64);
+    let scroll_pending = StoredValue::new_local(false);
     let container_ref = NodeRef::<html::Main>::new();
 
-    let filtered_logs = Memo::new(move |_| {
+    let estimated_row_height = move || ((font_size.get() as f64) * 1.45 + 6.0).max(ROW_HEIGHT_PX);
+
+    let visible_window = Memo::new(move |_| {
+        if !active.get() {
+            return (0_usize, 0.0_f64, 0.0_f64, Vec::new());
+        }
+        let current_level = selected_level.get();
+        let min_level = (current_level != "DEBUG").then_some(current_level);
         let filter = LogFilter {
             query: filter_text.get(),
             client_id: state.selected_client.get(),
             hostname: state.selected_host.get(),
+            min_level,
         };
-        state.filtered_logs(&filter)
-    });
-
-    let visible_window = Memo::new(move |_| {
-        let total = filtered_logs.with(Vec::len);
-        let window = VirtualWindow::compute(
-            total,
+        let (total, window, slice) = state.visible_log_window(
+            &filter,
             scroll_top.get(),
             viewport_height.get().max(200.0),
-            ROW_HEIGHT_PX,
+            estimated_row_height(),
             OVERSCAN_ROWS,
         );
-        let slice = filtered_logs.with(|all| all[window.start..window.end].to_vec());
-        (window.top_padding_px, window.bottom_padding_px, slice)
+        (
+            total,
+            window.top_padding_px,
+            window.bottom_padding_px,
+            slice,
+        )
     });
 
     let scroll_to_bottom = move || {
         if let Some(el) = container_ref.get() {
-            let max_scroll = el.scroll_height();
-            el.set_scroll_top(max_scroll);
-            scroll_top.set(max_scroll as f64);
-            let h = el.client_height() as f64;
-            if h > 0.0 {
-                viewport_height.set(h);
+            let client_h = el.client_height();
+            if client_h > 0 {
+                viewport_height.set(client_h as f64);
             }
+            let max_scroll = (el.scroll_height() - client_h).max(0);
+            el.set_scroll_top(max_scroll);
+            scroll_top.set(el.scroll_top() as f64);
         }
     };
 
     Effect::new(move |_| {
-        let _len = filtered_logs.with(Vec::len);
-        if auto_scroll.get() {
-            request_animation_frame(move || {
-                scroll_to_bottom();
-            });
+        let _query = filter_text.get();
+        let _level = selected_level.get();
+        let _client = state.selected_client.get();
+        let _host = state.selected_host.get();
+        if !auto_scroll.get_untracked() {
+            if let Some(el) = container_ref.get() {
+                el.set_scroll_top(0);
+            }
+            scroll_top.set(0.0);
+        }
+    });
+
+    Effect::new(move |_| {
+        let is_active = active.get();
+        let total = visible_window.with(|w| w.0);
+        if is_active {
+            if let Some(el) = container_ref.get() {
+                let h = el.client_height() as f64;
+                if h > 0.0 && (h - viewport_height.get_untracked()).abs() > 1.0 {
+                    viewport_height.set(h);
+                }
+            }
+            if total > 0 && auto_scroll.get() && !scroll_pending.get_value() {
+                scroll_pending.set_value(true);
+                request_animation_frame(move || {
+                    scroll_pending.set_value(false);
+                    scroll_to_bottom();
+                });
+            }
         }
     });
 
@@ -133,12 +169,14 @@ pub fn LogViewer(state: ViewerState, ws: StoredValue<WsClient, LocalStorage>) ->
             <header class="header">
                 <div class="identity">
                     <strong>{move || state.locale.get().pick("Logs", "日志")}</strong>
-                    <span
-                        class=move || format!("status-marker {}", state.connection_status.get().css_class())
-                        aria-hidden="true"
-                    ></span>
-                    <span class="status-label" aria-live="polite">
-                        {move || state.connection_status.get().label(state.locale.get())}
+                    <span class=move || format!("status-pill {}", state.connection_status.get().css_class())>
+                        <span
+                            class=move || format!("status-marker {}", state.connection_status.get().css_class())
+                            aria-hidden="true"
+                        ></span>
+                        <span class="status-label" aria-live="polite">
+                            {move || state.connection_status.get().label(state.locale.get())}
+                        </span>
                     </span>
                     <Show when=move || !state.clients.with(Vec::is_empty)>
                         <span class="client-count">
@@ -250,7 +288,7 @@ pub fn LogViewer(state: ViewerState, ws: StoredValue<WsClient, LocalStorage>) ->
                 on:scroll=on_scroll
             >
                 <Show
-                    when=move || !filtered_logs.with(Vec::is_empty)
+                    when=move || visible_window.with(|w| w.0 > 0)
                     fallback=move || {
                         let text = move || {
                             let l = state.locale.get();
@@ -268,9 +306,9 @@ pub fn LogViewer(state: ViewerState, ws: StoredValue<WsClient, LocalStorage>) ->
                         view! { <div class="empty-state">{text}</div> }
                     }
                 >
-                    <div style=move || format!("height: {:.0}px;", visible_window.with(|w| w.0))></div>
+                    <div style=move || format!("height: {:.0}px;", visible_window.with(|w| w.1))></div>
                     <For
-                        each=move || visible_window.with(|w| w.2.clone())
+                        each=move || visible_window.with(|w| w.3.clone())
                         key=|entry| entry.id
                         children=move |entry| {
                             let record = entry.record;
@@ -314,7 +352,7 @@ pub fn LogViewer(state: ViewerState, ws: StoredValue<WsClient, LocalStorage>) ->
                             }
                         }
                     />
-                    <div style=move || format!("height: {:.0}px;", visible_window.with(|w| w.1))></div>
+                    <div style=move || format!("height: {:.0}px;", visible_window.with(|w| w.2))></div>
                 </Show>
             </main>
         </div>
