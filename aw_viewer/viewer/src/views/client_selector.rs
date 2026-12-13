@@ -1,4 +1,3 @@
-use awakelion_protocol::PayloadFormat;
 use leptos::prelude::*;
 
 use crate::i18n::Locale;
@@ -46,15 +45,15 @@ pub fn ClientSelector(
                     let value = client.client_id.clone();
                     let host = client.display_host().to_string();
                     let transport = client.transport.short_label();
-                    let pb_suffix = if client.formats.contains(&PayloadFormat::Protobuf) {
-                        "/PB"
-                    } else {
-                        ""
-                    };
+                    let mut suffix = String::new();
+                    for format in client.formats.iter().copied().filter(|fmt| fmt.is_schema()) {
+                        suffix.push('/');
+                        suffix.push_str(format.short_label());
+                    }
                     let label = if host == client.name {
-                        format!("[{transport}{pb_suffix}] {host}")
+                        format!("[{transport}{suffix}] {host}")
                     } else {
-                        format!("[{transport}{pb_suffix}] {host} / {}", client.name)
+                        format!("[{transport}{suffix}] {host} / {}", client.name)
                     };
                     view! { <option value=value>{label}</option> }
                 }
@@ -95,64 +94,56 @@ pub fn HostnameBubbles(state: ViewerState) -> impl IntoView {
             </button>
 
             <span class="device-group-divider" aria-hidden="true"></span>
-
-            <div class="device-group online">
-                <span class="device-group-label online">
-                    <span class="status-lamp online" aria-hidden="true"></span>
-                    <span>{move || state.locale.get().pick("Online", "在线")}</span>
-                    <span class="device-group-count">{move || online_devices.with(Vec::len)}</span>
-                </span>
-                <For
-                    each=move || {
-                        online_devices.with(|list| {
-                            list.iter()
-                                .map(|d| d.summary.hostname.clone())
-                                .collect::<Vec<String>>()
-                        })
-                    }
-                    key=|hostname| hostname.clone()
-                    children=move |hostname| {
-                        view! {
-                            <HostDeviceBubble
-                                state=state
-                                hostname=hostname
-                                devices=online_devices
-                                online=true
-                            />
-                        }
-                    }
-                />
-            </div>
-
+            <DeviceGroupSection state=state devices=online_devices online=true />
             <span class="device-group-divider" aria-hidden="true"></span>
+            <DeviceGroupSection state=state devices=offline_devices online=false />
+        </div>
+    }
+}
 
-            <div class="device-group offline">
-                <span class="device-group-label offline">
-                    <span class="status-lamp offline" aria-hidden="true"></span>
-                    <span>{move || state.locale.get().pick("Offline", "离线")}</span>
-                    <span class="device-group-count">{move || offline_devices.with(Vec::len)}</span>
-                </span>
-                <For
-                    each=move || {
-                        offline_devices.with(|list| {
-                            list.iter()
-                                .map(|d| d.summary.hostname.clone())
-                                .collect::<Vec<String>>()
-                        })
-                    }
-                    key=|hostname| hostname.clone()
-                    children=move |hostname| {
-                        view! {
-                            <HostDeviceBubble
-                                state=state
-                                hostname=hostname
-                                devices=offline_devices
-                                online=false
-                            />
+#[component]
+fn DeviceGroupSection(
+    state: ViewerState,
+    devices: Memo<Vec<TrackedHostDevice>>,
+    online: bool,
+) -> impl IntoView {
+    let status_cls = if online { "online" } else { "offline" };
+    view! {
+        <div class=format!("device-group {status_cls}")>
+            <span class=format!("device-group-label {status_cls}")>
+                <span class=format!("status-lamp {status_cls}") aria-hidden="true"></span>
+                <span>
+                    {move || {
+                        let l = state.locale.get();
+                        if online {
+                            l.pick("Online", "在线")
+                        } else {
+                            l.pick("Offline", "离线")
                         }
+                    }}
+                </span>
+                <span class="device-group-count">{move || devices.with(Vec::len)}</span>
+            </span>
+            <For
+                each=move || {
+                    devices.with(|list| {
+                        list.iter()
+                            .map(|d| d.summary.hostname.clone())
+                            .collect::<Vec<String>>()
+                    })
+                }
+                key=|hostname| hostname.clone()
+                children=move |hostname| {
+                    view! {
+                        <HostDeviceBubble
+                            state=state
+                            hostname=hostname
+                            devices=devices
+                            online=online
+                        />
                     }
-                />
-            </div>
+                }
+            />
         </div>
     }
 }

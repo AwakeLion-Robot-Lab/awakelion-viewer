@@ -150,19 +150,22 @@ async fn handle_socket(
                     }
                 }
                 Ok(Message::Binary(bytes)) => {
-                    let use_raw_decoder =
-                        raw_encoding == Some(PayloadEncoding::Protobuf) || raw_topic.is_some();
-                    let fallback_protobuf = !use_raw_decoder
-                        && role != ClientRole::Viewer
-                        && decoder.has_default_message_type()
-                        && decode_binary(bytes.as_ref()).is_err();
-                    if use_raw_decoder || fallback_protobuf {
+                    let use_raw_decoder = matches!(
+                        raw_encoding,
+                        Some(PayloadEncoding::Protobuf | PayloadEncoding::FlatBuffers)
+                    ) || raw_topic.is_some();
+                    let fallback_encoding = if !use_raw_decoder && role != ClientRole::Viewer {
+                        decoder
+                            .default_binary_encoding()
+                            .filter(|_| decode_binary(bytes.as_ref()).is_err())
+                    } else {
+                        None
+                    };
+                    if use_raw_decoder || fallback_encoding.is_some() {
                         let topic = raw_topic.as_deref().unwrap_or("ws/binary");
-                        let preferred = if fallback_protobuf {
-                            PayloadEncoding::Protobuf
-                        } else {
-                            raw_encoding.unwrap_or(PayloadEncoding::Auto)
-                        };
+                        let preferred = fallback_encoding
+                            .or(raw_encoding)
+                            .unwrap_or(PayloadEncoding::Auto);
                         let host_prefix = hub.host_prefix();
                         ingest_ws_binary(
                             &ingress,

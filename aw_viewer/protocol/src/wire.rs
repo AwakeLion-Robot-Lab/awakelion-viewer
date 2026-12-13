@@ -58,13 +58,17 @@ impl TransportKind {
         }
     }
 
-    pub fn css_class(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::WebSocket => "ws",
             Self::Zenoh => "zenoh",
             Self::Udp => "udp",
             Self::Tcp => "tcp",
         }
+    }
+
+    pub fn css_class(self) -> &'static str {
+        self.as_str()
     }
 }
 
@@ -74,6 +78,8 @@ pub enum PayloadFormat {
     Json,
     MsgPack,
     Protobuf,
+    #[serde(rename = "flatbuffers")]
+    FlatBuffers,
     Text,
     Binary,
 }
@@ -84,9 +90,22 @@ impl PayloadFormat {
             Self::Json => "JSON",
             Self::MsgPack => "MP",
             Self::Protobuf => "PB",
+            Self::FlatBuffers => "FB",
             Self::Text => "TXT",
             Self::Binary => "BIN",
         }
+    }
+
+    pub fn css_class(self) -> &'static str {
+        match self {
+            Self::Protobuf => "pb",
+            Self::FlatBuffers => "fb",
+            _ => "bin",
+        }
+    }
+
+    pub fn is_schema(self) -> bool {
+        matches!(self, Self::Protobuf | Self::FlatBuffers)
     }
 }
 
@@ -140,8 +159,8 @@ impl HostDeviceSummary {
                 TransportKind::WebSocket.css_class(),
             ));
         }
-        if self.formats.contains(&PayloadFormat::Protobuf) {
-            badges.push((PayloadFormat::Protobuf.short_label(), "pb"));
+        for format in self.formats.iter().copied().filter(|fmt| fmt.is_schema()) {
+            badges.push((format.short_label(), format.css_class()));
         }
         badges
     }
@@ -215,6 +234,8 @@ pub struct TopicSample {
     pub topic: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport: Option<TransportKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<PayloadFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -293,7 +314,7 @@ pub enum WireFrame {
     Control(ControlCommand),
     Subscribe(Subscription),
     RuntimeConfig {
-        state: RuntimeStateSnapshot,
+        state: Box<RuntimeStateSnapshot>,
     },
     RuntimeCommand {
         command: RuntimeCommand,
@@ -373,6 +394,11 @@ fn parse_topic_object(value: &Value) -> Result<TopicSample, ProtocolError> {
         .filter(|v| !v.is_null())
         .map(|v| serde_json::from_value::<TransportKind>(v.clone()))
         .transpose()?;
+    let format = map
+        .get("format")
+        .filter(|v| !v.is_null())
+        .map(|v| serde_json::from_value::<PayloadFormat>(v.clone()))
+        .transpose()?;
     let schema = optional_string(map.get("schema"), "schema", false, true)?;
     let payload = map
         .get("payload")
@@ -387,6 +413,7 @@ fn parse_topic_object(value: &Value) -> Result<TopicSample, ProtocolError> {
         hostname,
         topic,
         transport,
+        format,
         schema,
         timestamp,
         payload,

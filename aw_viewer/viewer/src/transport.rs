@@ -360,7 +360,7 @@ impl WsClient {
                 }
             }
             Ok(WireFrame::ClientDirectory { clients }) => state.update_clients(clients),
-            Ok(WireFrame::RuntimeConfig { state: cfg }) => state.runtime.set(cfg),
+            Ok(WireFrame::RuntimeConfig { state: cfg }) => state.runtime.set(*cfg),
             Ok(
                 WireFrame::Hello { .. }
                 | WireFrame::Control(_)

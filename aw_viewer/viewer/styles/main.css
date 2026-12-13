@@ -51,6 +51,9 @@
   --lvl-fatal-rail: #e052b8;
   --lvl-fatal-ink: #f483d4;
   --lvl-fatal-bg: rgba(224, 82, 184, 0.11);
+  --fb-ink: #ff9466;
+  --fb-bg: rgba(255, 132, 74, 0.16);
+  --fb-border: rgba(255, 132, 74, 0.38);
 
   --ink-tid: #6cb0f5;
   --ink-location: #6cc98a;
@@ -129,6 +132,9 @@
   --lvl-fatal-rail: #c026d3;
   --lvl-fatal-ink: #a21caf;
   --lvl-fatal-bg: rgba(192, 38, 211, 0.08);
+  --fb-ink: #c2410c;
+  --fb-bg: rgba(234, 88, 12, 0.11);
+  --fb-border: rgba(234, 88, 12, 0.36);
 
   --ink-tid: #1d4ed8;
   --ink-location: #15803d;
@@ -1192,6 +1198,12 @@ select.control option {
   font-size: 11px;
 }
 
+.fb-chip {
+  border-color: var(--fb-border);
+  background: var(--fb-bg);
+  color: var(--fb-ink);
+}
+
 .chip-remove {
   border: 0;
   background: transparent;
@@ -1660,6 +1672,11 @@ select.control option {
 .host-transport.pb {
   background: rgba(224, 82, 184, 0.16);
   color: var(--lvl-fatal-ink);
+}
+
+.host-transport.fb {
+  background: var(--fb-bg);
+  color: var(--fb-ink);
 }
 
 .host-bubble.active .host-transport {

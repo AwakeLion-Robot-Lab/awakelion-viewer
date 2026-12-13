@@ -26,10 +26,6 @@ impl SocketKind {
         }
     }
 
-    pub fn short_label(self) -> &'static str {
-        self.as_transport().short_label()
-    }
-
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Udp => "udp",
@@ -53,6 +49,8 @@ pub enum PayloadEncoding {
     Json,
     MsgPack,
     Protobuf,
+    #[serde(rename = "flatbuffers")]
+    FlatBuffers,
     Text,
 }
 
@@ -63,6 +61,7 @@ impl PayloadEncoding {
             Self::Json => "json",
             Self::MsgPack => "msgpack",
             Self::Protobuf => "protobuf",
+            Self::FlatBuffers => "flatbuffers",
             Self::Text => "text",
         }
     }
@@ -72,8 +71,40 @@ impl PayloadEncoding {
             "json" => Self::Json,
             "msgpack" | "messagepack" => Self::MsgPack,
             "protobuf" | "proto" | "pb" => Self::Protobuf,
+            "flatbuffers" | "flatbuffer" | "fbs" | "fb" => Self::FlatBuffers,
             "text" | "plain" => Self::Text,
             _ => Self::Auto,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SchemaKind {
+    Protobuf,
+    #[serde(rename = "flatbuffers")]
+    FlatBuffers,
+}
+
+impl SchemaKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Protobuf => "protobuf",
+            Self::FlatBuffers => "flatbuffers",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Protobuf => "Protobuf",
+            Self::FlatBuffers => "FlatBuffers",
+        }
+    }
+
+    pub fn file_extension(self) -> &'static str {
+        match self {
+            Self::Protobuf => ".proto",
+            Self::FlatBuffers => ".fbs",
         }
     }
 }
@@ -125,15 +156,6 @@ pub enum StreamStateKind {
 }
 
 impl StreamStateKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Starting => "Starting",
-            Self::Active => "Active",
-            Self::Stopped => "Stopped",
-            Self::Error => "Error",
-        }
-    }
-
     pub fn css_class(self) -> &'static str {
         match self {
             Self::Starting => "starting",
@@ -205,7 +227,7 @@ pub struct StreamStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProtoSourceFile {
+pub struct SchemaSourceFile {
     pub name: String,
     pub content: String,
 }
@@ -217,11 +239,11 @@ pub struct TopicTypeBinding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProtobufConfigSnapshot {
+pub struct SchemaConfigSnapshot {
     #[serde(default)]
     pub files: Vec<String>,
     #[serde(default)]
-    pub sources: Vec<ProtoSourceFile>,
+    pub sources: Vec<SchemaSourceFile>,
     #[serde(default)]
     pub message_types: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,7 +258,7 @@ pub struct ProtobufConfigSnapshot {
     pub last_error: Option<String>,
 }
 
-impl Default for ProtobufConfigSnapshot {
+impl Default for SchemaConfigSnapshot {
     fn default() -> Self {
         Self {
             files: Vec::new(),
@@ -258,9 +280,20 @@ pub struct RuntimeStateSnapshot {
     #[serde(default)]
     pub streams: Vec<StreamStatus>,
     #[serde(default)]
-    pub protobuf: ProtobufConfigSnapshot,
+    pub protobuf: SchemaConfigSnapshot,
+    #[serde(default)]
+    pub flatbuffers: SchemaConfigSnapshot,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
+}
+
+impl RuntimeStateSnapshot {
+    pub fn schema(&self, kind: SchemaKind) -> &SchemaConfigSnapshot {
+        match kind {
+            SchemaKind::Protobuf => &self.protobuf,
+            SchemaKind::FlatBuffers => &self.flatbuffers,
+        }
+    }
 }
 
 impl Default for RuntimeStateSnapshot {
@@ -269,7 +302,8 @@ impl Default for RuntimeStateSnapshot {
             host_prefix: DEFAULT_HOST_PREFIX.to_string(),
             zenoh: ZenohStreamConfig::default(),
             streams: Vec::new(),
-            protobuf: ProtobufConfigSnapshot::default(),
+            protobuf: SchemaConfigSnapshot::default(),
+            flatbuffers: SchemaConfigSnapshot::default(),
             last_error: None,
         }
     }
@@ -290,15 +324,18 @@ pub enum RuntimeCommand {
     RemoveStream {
         id: String,
     },
-    UpsertProtoFiles {
-        files: Vec<ProtoSourceFile>,
+    UpsertSchemaFiles {
+        kind: SchemaKind,
+        files: Vec<SchemaSourceFile>,
         #[serde(default)]
         replace: bool,
     },
-    RemoveProtoFile {
+    RemoveSchemaFile {
+        kind: SchemaKind,
         name: String,
     },
-    ConfigureProtobufBindings {
+    ConfigureSchemaBindings {
+        kind: SchemaKind,
         #[serde(default)]
         default_message_type: Option<String>,
         #[serde(default)]

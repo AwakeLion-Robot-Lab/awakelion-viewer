@@ -1,4 +1,4 @@
-use awakelion_protocol::TopicFilter;
+use awakelion_protocol::{PayloadFormat, TopicFilter};
 use leptos::prelude::*;
 
 use crate::state::ViewerState;
@@ -149,15 +149,34 @@ pub fn TopicMonitor(state: ViewerState, active: Signal<bool>) -> impl IntoView {
                                             }}
                                             {move || {
                                                 snapshot.with(|s| {
-                                                    s.as_ref().and_then(|v| v.schema.clone()).map(|schema| {
-                                                        view! {
+                                                    s.as_ref().and_then(|v| {
+                                                        let (label, format) = match (&v.schema, v.format) {
+                                                            (Some(schema), fmt) => (
+                                                                schema.clone(),
+                                                                fmt.unwrap_or(PayloadFormat::Protobuf),
+                                                            ),
+                                                            (None, Some(fmt)) if fmt.is_schema() => {
+                                                                (fmt.short_label().to_string(), fmt)
+                                                            }
+                                                            _ => return None,
+                                                        };
+                                                        let cls = format!("host-transport {}", format.css_class());
+                                                        let is_fb = format == PayloadFormat::FlatBuffers;
+                                                        Some(view! {
                                                             <span
-                                                                class="host-transport pb"
-                                                                title=move || state.locale.get().pick("Protobuf message type", "Protobuf 消息类型")
+                                                                class=cls
+                                                                title=move || {
+                                                                    let l = state.locale.get();
+                                                                    if is_fb {
+                                                                        l.pick("FlatBuffers table type", "FlatBuffers 表类型")
+                                                                    } else {
+                                                                        l.pick("Protobuf message type", "Protobuf 消息类型")
+                                                                    }
+                                                                }
                                                             >
-                                                                {schema}
+                                                                {label}
                                                             </span>
-                                                        }
+                                                        })
                                                     })
                                                 })
                                             }}

@@ -360,7 +360,12 @@ async fn handle_tcp_connection(
                 }
             };
             match first_byte {
-                Some(b) if ctx.encoding == PayloadEncoding::Protobuf || b < 0x20 => {
+                Some(b)
+                    if matches!(
+                        ctx.encoding,
+                        PayloadEncoding::Protobuf | PayloadEncoding::FlatBuffers
+                    ) || b < 0x20 =>
+                {
                     SocketFraming::LengthPrefixedU32
                 }
                 _ => SocketFraming::Newline,
@@ -437,8 +442,6 @@ async fn handle_tcp_connection(
             transport_timestamp: Some(now_timestamp()),
         });
     }
-
-    drop(ingestor);
 }
 
 async fn read_tcp_frame(
@@ -632,5 +635,5 @@ fn fallback_topic(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| format!("{}/{}", transport.css_class(), peer.ip()))
+        .unwrap_or_else(|| format!("{}/{}", transport.as_str(), peer.ip()))
 }

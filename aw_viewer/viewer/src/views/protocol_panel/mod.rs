@@ -1,19 +1,20 @@
-mod protobuf;
+mod schema;
 mod transports;
 
-use awakelion_protocol::{RuntimeCommand, StreamStateKind};
+use awakelion_protocol::{RuntimeCommand, SchemaKind, StreamStateKind};
 use leptos::prelude::*;
 use web_sys::KeyboardEvent;
 
 use crate::state::ViewerState;
 use crate::transport::WsClient;
-use protobuf::ProtobufTabSection;
+use schema::SchemaTabSection;
 use transports::{ActiveStreamsSection, SocketFormSection, SocketFormSignals, ZenohConfigSection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DrawerTab {
     Transports,
     Protobuf,
+    FlatBuffers,
 }
 
 pub(super) fn trim_non_empty_str(raw: &str) -> Option<String> {
@@ -25,6 +26,16 @@ pub(super) fn trim_non_empty_str(raw: &str) -> Option<String> {
     }
 }
 
+fn schema_tab_label(state: ViewerState, kind: SchemaKind) -> String {
+    let count = state.runtime.with(|rt| rt.schema(kind).message_types.len());
+    let name = kind.display_name();
+    if count > 0 {
+        format!("{name} ({count})")
+    } else {
+        name.to_string()
+    }
+}
+
 #[component]
 pub fn ProtocolTriggerButton(state: ViewerState) -> impl IntoView {
     let runtime = state.runtime;
@@ -33,6 +44,7 @@ pub fn ProtocolTriggerButton(state: ViewerState) -> impl IntoView {
         runtime.with(|rt| {
             rt.last_error.is_some()
                 || rt.protobuf.last_error.is_some()
+                || rt.flatbuffers.last_error.is_some()
                 || rt.streams.iter().any(|s| s.state == StreamStateKind::Error)
         })
     };
@@ -149,14 +161,15 @@ pub fn ProtocolDrawer(
                             class:active=move || active_tab.get() == DrawerTab::Protobuf
                             on:click=move |_| active_tab.set(DrawerTab::Protobuf)
                         >
-                            {move || {
-                                let count = state.runtime.with(|r| r.protobuf.message_types.len());
-                                if count > 0 {
-                                    format!("Protobuf ({count})")
-                                } else {
-                                    "Protobuf".to_string()
-                                }
-                            }}
+                            {move || schema_tab_label(state, SchemaKind::Protobuf)}
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            class:active=move || active_tab.get() == DrawerTab::FlatBuffers
+                            on:click=move |_| active_tab.set(DrawerTab::FlatBuffers)
+                        >
+                            {move || schema_tab_label(state, SchemaKind::FlatBuffers)}
                         </button>
                     </nav>
 
@@ -168,7 +181,11 @@ pub fn ProtocolDrawer(
                         </Show>
 
                         <Show when=move || active_tab.get() == DrawerTab::Protobuf>
-                            <ProtobufTabSection state=state ws=ws />
+                            <SchemaTabSection state=state ws=ws kind=SchemaKind::Protobuf />
+                        </Show>
+
+                        <Show when=move || active_tab.get() == DrawerTab::FlatBuffers>
+                            <SchemaTabSection state=state ws=ws kind=SchemaKind::FlatBuffers />
                         </Show>
                     </div>
                 </aside>

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use crate::buffer::contains_ignore_ascii_case;
-use crate::wire::{TopicSample, TransportKind};
+use crate::wire::{PayloadFormat, TopicSample, TransportKind};
 
 const DEFAULT_RATE_WINDOW_MS: f64 = 5000.0;
 const DEFAULT_MAX_RATE_SAMPLES: usize = 128;
@@ -13,6 +13,7 @@ pub struct TopicSnapshot {
     pub hostname: String,
     pub topic: String,
     pub transport: Option<TransportKind>,
+    pub format: Option<PayloadFormat>,
     pub schema: Option<String>,
     pub sample_count: u64,
     pub rate_hz: f64,
@@ -63,6 +64,9 @@ impl TopicFilter {
             || entry
                 .transport
                 .is_some_and(|t| contains_ignore_ascii_case(t.short_label(), needle))
+            || entry
+                .format
+                .is_some_and(|f| contains_ignore_ascii_case(f.short_label(), needle))
             || contains_ignore_ascii_case(&entry.payload_pretty, needle)
     }
 }
@@ -156,6 +160,7 @@ impl TopicTracker {
                     hostname: hostname.clone(),
                     topic: sample.topic.clone(),
                     transport: sample.transport,
+                    format: sample.format,
                     schema: sample.schema.clone(),
                     sample_count: 0,
                     rate_hz: 0.0,
@@ -168,6 +173,9 @@ impl TopicTracker {
         tracked.snapshot.hostname = hostname;
         if sample.transport.is_some() {
             tracked.snapshot.transport = sample.transport;
+        }
+        if sample.format.is_some() {
+            tracked.snapshot.format = sample.format;
         }
         if sample.schema.is_some() {
             tracked.snapshot.schema = sample.schema.clone();

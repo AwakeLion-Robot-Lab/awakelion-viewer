@@ -465,6 +465,7 @@ pub(super) fn SocketFormSection(
                         >
                             <option value="auto">{move || state.locale.get().pick("Auto", "自动")}</option>
                             <option value="protobuf">"Protobuf"</option>
+                            <option value="flatbuffers">"FlatBuffers"</option>
                             <option value="json">"JSON"</option>
                             <option value="msgpack">"MessagePack"</option>
                             <option value="text">{move || state.locale.get().pick("Plain Text", "纯文本")}</option>

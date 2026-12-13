@@ -323,7 +323,7 @@ fn infer_hostname(
         return addr.ip().to_string();
     }
 
-    transport.css_class().to_string()
+    transport.as_str().to_string()
 }
 
 fn is_log_topic(topic: &str) -> bool {
@@ -426,6 +426,7 @@ pub(crate) fn classify_decoded_sample(
             hostname: Some(hostname),
             topic: effective_topic,
             transport: Some(ctx.transport),
+            format: Some(decoded.format),
             schema: decoded.schema,
             timestamp: effective_ts,
             payload: effective_payload,
@@ -456,9 +457,7 @@ impl StreamSessionPool {
     fn sync_host_prefix(&mut self, current_prefix: &str) {
         if self.active_prefix.as_deref() != Some(current_prefix) {
             self.active_prefix = Some(current_prefix.to_string());
-            if !self.guards.is_empty() {
-                self.guards.clear();
-            }
+            self.guards.clear();
         }
     }
 

@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 
 use awakelion_protocol::{
-    PayloadEncoding, RuntimeCommand, RuntimeStateSnapshot, SocketStreamConfig, StreamStateKind,
-    StreamStatus, TransportKind, ZenohStreamConfig, default_zenoh_key_for_prefix,
+    PayloadEncoding, RuntimeCommand, RuntimeStateSnapshot, SchemaKind, SocketStreamConfig,
+    StreamStateKind, StreamStatus, TransportKind, ZenohStreamConfig, default_zenoh_key_for_prefix,
     normalize_host_prefix,
 };
 use tokio::sync::Mutex;
@@ -28,7 +28,6 @@ struct ManagedSocket {
     running: Option<RunningSocketStream>,
 }
 
-/// Synchronizes async socket lifecycle ownership with lock-free synchronous snapshot reads.
 struct SocketRegistry {
     streams: Mutex<BTreeMap<String, ManagedSocket>>,
     snapshots: RwLock<BTreeMap<String, (SocketStreamConfig, Arc<StreamMetrics>)>>,
@@ -301,7 +300,8 @@ impl StreamManager {
             host_prefix,
             zenoh: zenoh_cfg,
             streams,
-            protobuf: self.decoder.snapshot(),
+            protobuf: self.decoder.snapshot(SchemaKind::Protobuf),
+            flatbuffers: self.decoder.snapshot(SchemaKind::FlatBuffers),
             last_error: self.last_error.read().expect("last error lock").clone(),
         }
     }
@@ -341,35 +341,47 @@ impl StreamManager {
                 tracing::info!(stream_id = %id, "removing stream");
                 self.remove_stream(&id).await
             }
-            RuntimeCommand::UpsertProtoFiles { files, replace } => {
+            RuntimeCommand::UpsertSchemaFiles {
+                kind,
+                files,
+                replace,
+            } => {
                 let file_count = files.len();
-                let res = self.decoder.upsert_proto_files(files, replace);
+                let res = self.decoder.upsert_schema_files(kind, files, replace);
                 if let Ok(ref snap) = res {
                     tracing::info!(
+                        schema_kind = kind.as_str(),
                         files = file_count,
                         message_types = snap.message_types.len(),
-                        "compiled protobuf schemas"
+                        "compiled schemas"
                     );
                 }
                 res.map(|_| ())
             }
-            RuntimeCommand::RemoveProtoFile { name } => {
-                tracing::info!(file = %name, "removing protobuf schema file");
-                self.decoder.remove_proto_file(&name).map(|_| ())
+            RuntimeCommand::RemoveSchemaFile { kind, name } => {
+                tracing::info!(
+                    schema_kind = kind.as_str(),
+                    file = %name,
+                    "removing schema file"
+                );
+                self.decoder.remove_schema_file(kind, &name).map(|_| ())
             }
-            RuntimeCommand::ConfigureProtobufBindings {
+            RuntimeCommand::ConfigureSchemaBindings {
+                kind,
                 default_message_type,
                 bindings,
                 use_embedded_timestamp,
                 timestamp_field,
             } => {
                 tracing::info!(
+                    schema_kind = kind.as_str(),
                     default_message_type = ?default_message_type,
                     binding_count = bindings.len(),
-                    "updated protobuf topic bindings"
+                    "updated schema topic bindings"
                 );
                 self.decoder
                     .configure_bindings(
+                        kind,
                         default_message_type,
                         bindings,
                         use_embedded_timestamp,
@@ -498,7 +510,7 @@ impl StreamManager {
     ) -> Result<(), String> {
         let id = trim_non_empty(cfg.id.take()).unwrap_or_else(|| {
             let seq = self.next_stream_seq.fetch_add(1, Ordering::Relaxed);
-            format!("{}-{seq}", cfg.kind.as_transport().css_class())
+            format!("{}-{seq}", cfg.kind.as_transport().as_str())
         });
 
         if id == "ws-builtin" || id == "zenoh" {

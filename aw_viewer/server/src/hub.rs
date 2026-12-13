@@ -394,7 +394,7 @@ impl Hub {
 
     pub fn broadcast_runtime_config(&self, state: &RuntimeStateSnapshot) {
         let frame = WireFrame::RuntimeConfig {
-            state: state.clone(),
+            state: Box::new(state.clone()),
         };
         self.dispatch_text_to_viewers(&frame, ViewerTarget::AllExcept(None), "runtime config");
     }
@@ -411,7 +411,7 @@ impl Hub {
             return;
         }
         let frame = WireFrame::RuntimeConfig {
-            state: state.clone(),
+            state: Box::new(state.clone()),
         };
         self.dispatch_text_to_viewers(
             &frame,

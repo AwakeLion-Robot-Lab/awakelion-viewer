@@ -16,9 +16,9 @@ pub use log_record::{
     normalize_log_record, parse_timestamp,
 };
 pub use runtime::{
-    PayloadEncoding, ProtoSourceFile, ProtobufConfigSnapshot, RuntimeCommand, RuntimeStateSnapshot,
-    SocketFraming, SocketKind, SocketStreamConfig, StreamStateKind, StreamStatus, TopicTypeBinding,
-    ZenohStreamConfig,
+    PayloadEncoding, RuntimeCommand, RuntimeStateSnapshot, SchemaConfigSnapshot, SchemaKind,
+    SchemaSourceFile, SocketFraming, SocketKind, SocketStreamConfig, StreamStateKind, StreamStatus,
+    TopicTypeBinding, ZenohStreamConfig,
 };
 pub use topic::{TopicFilter, TopicSnapshot, TopicTracker};
 pub use wire::{

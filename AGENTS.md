@@ -4,9 +4,9 @@
 
 - 轻量化实时日志与主题观测工具（Awakelion Viewer），采用单一 Rust 2024 Edition Cargo Workspace（[Cargo.toml](Cargo.toml)，禁用 `unsafe` 代码），交付内嵌 WebAssembly 前端的单二进制服务 `awakelion-viewer`。
 - 模块划分：
-  - `aw_viewer/protocol`（`awakelion-protocol`）：共享协议编解码（JSON / MessagePack）、`LogLevel` 与 `LogRecord` 校验（含多日志字段适配）、自定义主机前缀解析（`host_prefix`）、运行时流与 Protobuf 配置模型（`runtime`）、按主机名聚合的 `HostDeviceSummary`、`LogRingBuffer`、`VirtualWindow`、`TopicTracker` 及 WebSocket 地址解析。
-  - `aw_viewer/server`（`awakelion-server`）：基于 `tokio`、`axum`、`dashmap`、`clap`、`zenoh`、`protox`、`prost-reflect` 与 `rust-embed` 的中继服务端，封装 `Hub`、RAII `SessionGuard`、`DecoderRegistry`、`StreamManager`、`zenoh_bridge` 与 `socket_bridge`，提供 `/ws` 与根路径 `/` 升级、Zenoh 与 UDP/TCP Socket 运行时流管理、动态 `.proto` 编译解码、自定义主机前缀实时生效、多主机在线目录广播、订阅过滤、每会话有界队列背压隔离、优雅停机、`/healthz` 探活与内嵌静态资产服务。
-  - `aw_viewer/viewer`（`awakelion-viewer-web`）：基于 Leptos CSR（`wasm32-unknown-unknown`）与 Trunk 构建的纯 Rust Web 前端，包含自动重连传输层、全局实时多协议主机气泡栏、**协议设置**抽屉面板（自定义主机前缀、Zenoh/UDP/TCP 流管理与 `.proto` 上传绑定）、虚拟滚动日志视图与实时主题视图。
+  - `aw_viewer/protocol`（`awakelion-protocol`）：共享协议编解码（JSON / MessagePack）、`LogLevel` 与 `LogRecord` 校验（含多日志字段适配）、自定义主机前缀解析（`host_prefix`）、运行时流与模式配置模型（`runtime`，覆盖 Protobuf 与 FlatBuffers）、按主机名聚合的 `HostDeviceSummary`、`LogRingBuffer`、`VirtualWindow`、`TopicTracker` 及 WebSocket 地址解析。
+  - `aw_viewer/server`（`awakelion-server`）：基于 `tokio`、`axum`、`dashmap`、`clap`、`zenoh`、`protox`、`prost-reflect`、`planus-translation`、`planus-types` 与 `rust-embed` 的中继服务端，封装 `Hub`、RAII `SessionGuard`、`decoder`（`DecoderRegistry`、`ProtobufPool` 与 `FlatBuffersPool`）、`StreamManager`、`zenoh_bridge` 与 `socket_bridge`，提供 `/ws` 与根路径 `/` 升级、Zenoh 与 UDP/TCP Socket 运行时流管理、动态 `.proto` 与 `.fbs` 编译解码、自定义主机前缀实时生效、多主机在线目录广播、订阅过滤、每会话有界队列背压隔离、优雅停机、`/healthz` 探活与内嵌静态资产服务。
+  - `aw_viewer/viewer`（`awakelion-viewer-web`）：基于 Leptos CSR（`wasm32-unknown-unknown`）与 Trunk 构建的纯 Rust Web 前端，包含自动重连传输层、全局实时多协议主机气泡栏、**协议设置**抽屉面板（自定义主机前缀、Zenoh/UDP/TCP 流管理与 `.proto`/`.fbs` 上传绑定）、虚拟滚动日志视图与实时话题视图。
   - 容器编排与门禁：[docker/Dockerfile](docker/Dockerfile)、[docker-compose.yml](docker-compose.yml)、[.pre-commit-config.yaml](.pre-commit-config.yaml) 与 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
 - 验证命令：
   - 编译前端：`cd aw_viewer/viewer && trunk build --release`

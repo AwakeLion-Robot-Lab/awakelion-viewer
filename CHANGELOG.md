@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-13
+
+### Added
+
+- In-process FlatBuffers schema compiler and binary decoder (`planus-translation` and `planus-types`) supporting multi-file `.fbs` uploads with `include` resolution, standard and size-prefixed root buffers, tables, structs, enums, vectors, unions, union vectors, default values, `required` field checks, topic glob bindings, and embedded timestamp extraction.
+- FlatBuffers ingestion across WebSocket (`?encoding=flatbuffers`), Zenoh, UDP, and TCP (`LengthPrefixedU32` auto-framing), together with `FB` protocol badges on device bubbles, node selectors, and topic cards.
+- FlatBuffers schema tab inside the Protocols drawer with `.fbs` batch upload, inline editor, default root table selector, and topic bindings, plus format-label matching in topic search.
+
+### Changed
+
+- Unified Protobuf and FlatBuffers runtime commands (`upsert_schema_files`, `remove_schema_file`, `configure_schema_bindings`) and server-side `SchemaStore<P>` management under `aw_viewer/server/src/decoder/`.
+- Boxed `RuntimeStateSnapshot` inside `WireFrame::RuntimeConfig` to reduce `WireFrame` enum size, skipped redundant binary MessagePack decoding when no default binary schema is active, and removed unused protocol methods and duplicated UI group markup.
+- Updated `README.md`, `README.zh-CN.md`, and `AGENTS.md` to document FlatBuffers support and current workspace modules.
+
+### Fixed
+
+- Updated the Trunk documentation URL in `README.md` and `README.zh-CN.md` to `https://trunk-rs.github.io/trunk/`.
+- Scoped `encoding_hint` media-type matching to the segment before `;` so schema names containing `fbs` or `proto` do not override explicit encoding hints.
+- Rendered `FB` and `PB` badges on topic cards when a schema has not been loaded yet, and flushed completed files in batch schema upload if another file fails to read.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
@@ -48,7 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release with C++ WebSocket relay server and Vue 3 viewer for live log streaming, remote log level control, and topic monitoring.
 
-[Unreleased]: https://github.com/AwakeLion-Robot-Lab/awakelion-viewer/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/AwakeLion-Robot-Lab/awakelion-viewer/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/AwakeLion-Robot-Lab/awakelion-viewer/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/AwakeLion-Robot-Lab/awakelion-viewer/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/AwakeLion-Robot-Lab/awakelion-viewer/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AwakeLion-Robot-Lab/awakelion-viewer/releases/tag/v1.0.0
